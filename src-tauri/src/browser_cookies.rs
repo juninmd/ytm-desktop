@@ -21,7 +21,9 @@
 //! we already ship.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::time::Duration;
+
+use crate::process::{command, run_with_timeout};
 
 use serde::Serialize;
 
@@ -67,8 +69,8 @@ pub fn auth_import_browser_cookies(browser: String) -> Result<ImportOutcome, Str
     let path = directory.join("cookies.txt");
     let cookie_path = path.to_string_lossy().into_owned();
 
-    let output = Command::new(&binary)
-        .args([
+    let output = run_with_timeout(
+        command(&binary).args([
             "--cookies-from-browser",
             &browser,
             "--cookies",
@@ -78,9 +80,10 @@ pub fn auth_import_browser_cookies(browser: String) -> Result<ImportOutcome, Str
             "--no-warnings",
             "--no-progress",
             "https://music.youtube.com/watch?v=uSFXOBaqiR8",
-        ])
-        .output()
-        .map_err(|error| format!("Falha ao executar yt-dlp: {error}"))?;
+        ]),
+        Duration::from_secs(60),
+    )
+    .map_err(|error| format!("Falha ao executar yt-dlp: {error}"))?;
 
     // The jar is written on exit even when the extraction itself fails, so read
     // the file first and only fall back to yt-dlp's stderr if it is unusable.

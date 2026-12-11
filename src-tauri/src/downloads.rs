@@ -19,8 +19,10 @@
 //! `$APPDATA/downloads/**` and the CSP allows `asset:` in `media-src`.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+use crate::process::{command, run_with_timeout};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -141,9 +143,8 @@ pub fn music_download(app: AppHandle, track: DownloadRequest) -> Result<Download
     })?;
     let dir = ensure_downloads_dir(&app)?;
 
-    let output = Command::new(&binary)
-        .current_dir(&dir)
-        .args([
+    let output = run_with_timeout(
+        command(&binary).current_dir(&dir).args([
             "--ignore-config",
             "--no-playlist",
             "--no-progress",
@@ -154,9 +155,10 @@ pub fn music_download(app: AppHandle, track: DownloadRequest) -> Result<Download
             "-o",
             "%(id)s.%(ext)s",
             &format!("https://music.youtube.com/watch?v={}", track.id),
-        ])
-        .output()
-        .map_err(|error| format!("Falha ao executar yt-dlp: {error}"))?;
+        ]),
+        Duration::from_secs(600),
+    )
+    .map_err(|error| format!("Falha ao executar yt-dlp: {error}"))?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);

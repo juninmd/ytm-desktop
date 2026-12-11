@@ -279,7 +279,12 @@ pub async fn auth_sign_out() -> Result<(), String> {
     }
     // Resolved stream urls are capability-bearing; drop them with the session.
     crate::stream::clear_cache();
-    clear_refresh_token()
+    // #11: sair também derruba o cookie da biblioteca — sem isso, a conta
+    // continuaria conectada para curtidas/biblioteca mesmo após o logout.
+    // Os dois passos são tentados; o erro do primeiro não pula o segundo.
+    let cookie_result = clear_cookie_header();
+    clear_refresh_token()?;
+    cookie_result
 }
 
 /// Stores the browser cookie used to reach the personal library.
@@ -294,17 +299,44 @@ pub fn auth_save_cookies(cookies: String) -> Result<(), String> {
     store_cookie_header(&cookies)
 }
 
+/// Teto do header colado: cookies reais do Google ficam bem abaixo disto.
+const MAX_COOKIE_BYTES: usize = 16 * 1024;
+
+/// Validação pura do header colado (#12), sem tocar o cofre:
+/// exige o **nome exato** `SAPISID`/`__Secure-3PAPISID` (substring não assina
+/// SAPISIDHASH), nenhum caractere de controle e tamanho limitado — um valor
+/// com `\r`/`\n` gravado quebraria todo request do InnerTube.
+pub(crate) fn validate_cookie_header(cookies: &str) -> Result<String, String> {
+    let trimmed = cookies.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new()); // chamador interpreta como "limpar o cookie"
+    }
+    if trimmed.len() > MAX_COOKIE_BYTES {
+        return Err(format!(
+            "Cookie inválido: grande demais (máximo {MAX_COOKIE_BYTES} bytes)."
+        ));
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err("Cookie inválido: caracteres de controle não são permitidos.".to_string());
+    }
+    let has_exact = trimmed.split(';').any(|pair| {
+        let name = pair.split('=').next().unwrap_or("").trim();
+        name == "SAPISID" || name == "__Secure-3PAPISID"
+    });
+    if !has_exact {
+        return Err("Cookie inválido: falta o valor SAPISID ou __Secure-3PAPISID.".to_string());
+    }
+    Ok(trimmed.to_string())
+}
+
 /// Validation + persistence shared by the paste path and the browser import.
 pub(crate) fn store_cookie_header(cookies: &str) -> Result<(), String> {
-    let trimmed = cookies.trim();
+    let trimmed = validate_cookie_header(cookies)?;
     if trimmed.is_empty() {
         return clear_cookie_header();
     }
-    if !trimmed.contains("SAPISID") && !trimmed.contains("__Secure-3PAPISID") {
-        return Err("Cookie inválido: falta o valor SAPISID ou __Secure-3PAPISID.".to_string());
-    }
     cookie_entry()?
-        .set_password(trimmed)
+        .set_password(&trimmed)
         .map_err(|error| format!("Não foi possível gravar o cookie no cofre do sistema: {error}"))
 }
 
@@ -377,6 +409,10 @@ pub(crate) fn http() -> &'static reqwest::Client {
     CLIENT.get_or_init(|| {
         reqwest::Client::builder()
             .user_agent(concat!("ytm-desktop/", env!("CARGO_PKG_VERSION")))
+            // #14: nenhum request fica pendurado para sempre numa conexão
+            // half-open; chamadas que precisam de mais definem o seu timeout.
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(30))
             .build()
             .expect("reqwest client builds from a static configuration")
     })
@@ -559,6 +595,26 @@ mod tests {
             serde_json::from_str(r#"{"error":"authorization_pending"}"#).expect("parses");
         assert_eq!(pending.error.as_deref(), Some("authorization_pending"));
         assert!(pending.access_token.is_none());
+    }
+
+    #[test]
+    fn cookie_validation_requires_the_exact_sapisid_name() {
+        // #12: substring não assina — só o nome exato do par conta.
+        assert!(validate_cookie_header("VISITOR=abc; SAPISID=xyz-123; HSID=1").is_ok());
+        assert!(validate_cookie_header("__Secure-3PAPISID=xyz").is_ok());
+        assert!(validate_cookie_header("__Secure-3PSAPISID=fake-123").is_err());
+        assert!(validate_cookie_header("SAPISIDX=fake; HSID=1").is_err());
+        assert!(validate_cookie_header("HSID=1; SID=2").is_err());
+    }
+
+    #[test]
+    fn cookie_validation_rejects_control_chars_and_oversize() {
+        assert!(validate_cookie_header("SAPISID=abc\r\nX-Injected: 1").is_err());
+        assert!(validate_cookie_header("SAPISID=abc\n").is_ok()); // trim remove só as bordas
+        assert!(validate_cookie_header("SAPISID=a\tb").is_err());
+        let huge = format!("SAPISID={}", "a".repeat(MAX_COOKIE_BYTES));
+        assert!(validate_cookie_header(&huge).is_err());
+        assert_eq!(validate_cookie_header("  ").unwrap(), "");
     }
 
     #[test]

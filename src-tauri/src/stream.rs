@@ -14,8 +14,10 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+use crate::process::{command, run_with_timeout};
 
 use serde::Serialize;
 
@@ -80,9 +82,7 @@ fn find_ytdlp() -> Option<PathBuf> {
 
     // PATH: let the OS resolve the bare name.
     for name in ["yt-dlp", "yt-dlp.exe"] {
-        if Command::new(name)
-            .arg("--version")
-            .output()
+        if run_with_timeout(command(name).arg("--version"), Duration::from_secs(5))
             .map(|output| output.status.success())
             .unwrap_or(false)
         {
@@ -266,8 +266,8 @@ fn resolve(track_id: &str) -> Result<StreamInfo, String> {
         "yt-dlp não encontrado, então o áudio real não pode ser resolvido.".to_string()
     })?;
 
-    let output = Command::new(&binary)
-        .args([
+    let output = run_with_timeout(
+        command(&binary).args([
             "--ignore-config",
             "--no-playlist",
             "--no-warnings",
@@ -277,9 +277,10 @@ fn resolve(track_id: &str) -> Result<StreamInfo, String> {
             "--print",
             "%(url)s\t%(ext)s",
             &format!("https://music.youtube.com/watch?v={track_id}"),
-        ])
-        .output()
-        .map_err(|error| format!("Falha ao executar yt-dlp: {error}"))?;
+        ]),
+        Duration::from_secs(45),
+    )
+    .map_err(|error| format!("Falha ao executar yt-dlp: {error}"))?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
