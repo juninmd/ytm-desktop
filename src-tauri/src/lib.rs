@@ -3,6 +3,7 @@ mod browser_cookies;
 mod downloads;
 mod innertube;
 mod lyrics;
+mod process;
 mod stream;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

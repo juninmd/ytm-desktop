@@ -146,10 +146,18 @@ export function useAuth(): AuthApi {
   }, []);
 
   const leave = useCallback(async () => {
-    await signOut();
-    setSession(null);
-    setDeviceCode(null);
-    setStatus("signed-out");
+    // #11: falha do signOut (ex.: cofre indisponível) não pode virar unhandled
+    // rejection nem prender a UI como conectada — o estado local sempre limpa
+    // e o erro fica visível.
+    try {
+      await signOut();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSession(null);
+      setDeviceCode(null);
+      setStatus("signed-out");
+    }
   }, []);
 
   const openVerification = useCallback(async () => {
