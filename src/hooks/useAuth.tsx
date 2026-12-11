@@ -47,17 +47,28 @@ export function useAuth(): AuthApi {
 
   useEffect(() => {
     let cancelled = false;
-    restoreSession()
-      .then((restored) => {
+    let timer = 0;
+    // #28: erro transitório (rede/proxy) não desloga — tenta de novo com
+    // backoff antes de cair para a tela de login. `Ok(null)` (revogado) não retenta.
+    const attempt = async (tryNum: number) => {
+      try {
+        const restored = await restoreSession();
         if (cancelled) return;
         setSession(restored);
         setStatus("signed-out");
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("signed-out");
-      });
+      } catch {
+        if (cancelled) return;
+        if (tryNum < 3) {
+          timer = window.setTimeout(() => void attempt(tryNum + 1), 1000 * 2 ** tryNum);
+        } else {
+          setStatus("signed-out");
+        }
+      }
+    };
+    void attempt(0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, []);
 
@@ -68,6 +79,9 @@ export function useAuth(): AuthApi {
     let timer = 0;
     // RFC 8628 section 3.5: every slow_down raises the interval by 5 s for all later polls.
     let interval = deviceCode.interval;
+    // #17: erros transitórios de rede não abortam um login já autorizado no
+    // Google — retenta até 5 vezes seguidas (sucesso de poll zera o contador).
+    let transientErrors = 0;
 
     const schedule = (seconds: number) => {
       timer = window.setTimeout(async () => {
@@ -75,6 +89,7 @@ export function useAuth(): AuthApi {
         try {
           const result = await pollDeviceFlow(deviceCode.deviceCode);
           if (generation.current !== run) return;
+          transientErrors = 0;
           if (result.status === "granted") {
             // Hold on the confirmation beat before handing over to the player.
             setStatus("granted");
@@ -97,6 +112,11 @@ export function useAuth(): AuthApi {
           schedule(interval);
         } catch (cause) {
           if (generation.current !== run) return;
+          transientErrors++;
+          if (transientErrors < 5) {
+            schedule(interval);
+            return;
+          }
           setError(cause instanceof Error ? cause.message : String(cause));
           setStatus("error");
         }

@@ -184,6 +184,9 @@ fn cookie_header_from_netscape(contents: &str) -> String {
 
     for line in contents.lines() {
         let trimmed = line.trim();
+        // `#HttpOnly_` prefixa cookies HttpOnly no formato Netscape — não é
+        // comentário (#28): SAPISID é HttpOnly no Chrome e era descartado aqui.
+        let trimmed = trimmed.strip_prefix("#HttpOnly_").unwrap_or(trimmed);
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
@@ -236,6 +239,15 @@ example.com\tTRUE\t/\tTRUE\t1814700000\tTRACKER\tnope
         // First occurrence wins, so a rotated duplicate cannot shadow it.
         assert!(!header.contains("duplicate-ignored"));
         assert_eq!(header.matches("SAPISID=").count(), 1);
+    }
+
+    #[test]
+    fn httponly_cookies_are_kept() {
+        // #28: o SAPISID do Chrome vem como `#HttpOnly_.youtube.com` — não é comentário.
+        let header = cookie_header_from_netscape(
+            "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t1\tSAPISID\thttp-only-value\n# comment\n",
+        );
+        assert_eq!(header, "SAPISID=http-only-value");
     }
 
     #[test]
