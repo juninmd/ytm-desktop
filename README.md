@@ -63,7 +63,7 @@ revisada offline e sem credenciais.
 - Mídia em segundo plano e teclas de mídia pela Media Session API.
 - Sessão restaurada **pausada** na próxima abertura (fila, faixa atual e posição).
 - Interface bilíngue (pt-BR / inglês); a troca também muda o idioma dos dados do catálogo (`hl`).
-- Login por OAuth 2.0 Device Flow no Rust; sair revoga a concessão.
+- Login por OAuth 2.0 Device Flow no Rust; sair revoga a concessão, limpa o cookie da biblioteca e descarta o cache de streams.
 - Fila editável: *Tocar a seguir*, *Adicionar à fila*, remover, reordenar (arrastando ou pelo menu),
   *Limpar fila* e *Ir para o álbum/artista*, por um menu de clique direito em qualquer faixa.
 - Timer de sono (5 a 60 min com fade de 10 s, ou ao fim da faixa) e velocidade de 0,5× a 2× com tom
@@ -170,7 +170,7 @@ No navegador (`npm run dev`), `lib/music.ts` e `lib/auth.ts` trocam o IPC por ve
 ## Instalação
 
 ```bash
-npm install
+npm ci
 ```
 
 ## Configuração
@@ -218,10 +218,12 @@ npm run build && npm run tauri build
 Saída do passo `npm run build` (verificada), seguida do bundle do Tauri:
 
 ```text
-dist/index.html                   0.52 kB │ gzip:  0.32 kB
-dist/assets/index-B73SWWtQ.css   33.77 kB │ gzip:  7.35 kB
-dist/assets/index-DQ5WQ64e.js   331.46 kB │ gzip: 99.27 kB
-✓ built in 816ms
+dist/index.html                   0.63 kB │ gzip:   0.38 kB
+dist/assets/index-C1ODnE2g.css  496.03 kB │ gzip:  79.12 kB
+dist/assets/dpi-CERwMuO1.js       2.31 kB │ gzip:   0.55 kB
+dist/assets/window-k1IKOWYn.js   13.48 kB │ gzip:   3.47 kB
+dist/assets/index-5gCQyFf9.js   406.04 kB │ gzip: 124.57 kB
+✓ built in 1.34s
 ```
 
 **4. Testes unitários:**
@@ -231,8 +233,8 @@ npm test
 ```
 
 ```text
- Test Files  2 passed (2)
-      Tests  31 passed (31)
+ Test Files  13 passed (13)
+      Tests  100 passed (100)
 ```
 
 ## Atalhos de teclado
@@ -263,7 +265,7 @@ menu ou diálogo aberto, os atalhos globais ficam de lado.
 
 ```bash
 npm run build                                   # tsc (strict) + vite build
-npm test                                        # Vitest: reducer, fila, crossfade, atalhos, timer e merge do catálogo
+npm test                                        # Vitest: reducer, fila, crossfade, atalhos, timer, formatação, posicionamento e merge do catálogo
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D clippy::all
 cargo test --manifest-path src-tauri/Cargo.toml --lib
@@ -299,6 +301,8 @@ cinema da letra, o modo mini e os atalhos. Gera `10` a `22`.
 |---|---|
 | `ci.yml` (`verify`, Windows) | `npm ci`, `npm run build` (tsc + vite), `npm test` (Vitest), e2e com backend simulado, `cargo fmt --check`, `cargo clippy -D clippy::all`, `cargo test --lib` |
 | `security.yml` | Varredura de segurança pelo workflow reutilizável `juninmd/base-actions` (push em `main`, semanal e manual) |
+| `sast.yml` | Análise estática (Semgrep) em push para `main`/`master` e manual |
+| `central-validate.yml` | Validação central de pull requests via `juninmd/base-actions` |
 
 ## Estrutura do projeto
 
@@ -307,29 +311,37 @@ src/
   App.tsx                  shell: gate de auth, roteamento de views, atalhos
   types.ts                 modelo de domínio, sem React
   data/catalog.ts          catálogo simulado embutido (só no preview do navegador)
+  hooks/useAuth.tsx        máquina de estados do device flow
   hooks/useCatalog.tsx     store do catálogo: InnerTube real ou o simulado
-  hooks/playerReducer.ts   máquina de estados pura do player (testada)
   hooks/usePlayer.tsx      reducer + sink <audio> real (com gapless/crossfade) + Media Session
+  hooks/playerReducer.ts   máquina de estados pura do player (testada)
   hooks/useSleepTimer.ts   contagem com fade de volume, ou "ao fim da faixa"
   hooks/useShortcuts.ts    liga o mapa de teclado (lib/shortcuts.ts) uma única vez
   hooks/useMiniMode.ts     estado do modo mini + redimensionar/restaurar a janela nativa
   hooks/useLyrics.ts       letra da faixa atual + linha ativa (painel e cinema compartilham)
-  hooks/useAuth.tsx        máquina de estados do device flow
-  hooks/usePlayCollection.ts
+  hooks/useDragReorder.ts  reordenação da fila por ponteiro (toque, mouse e Escape)
+  hooks/useNavigation.tsx  navegação compartilhada para menus de contexto
+  hooks/usePlayCollection.ts  resolve e toca uma coleção ainda não carregada
   lib/auth.ts              fronteira IPC do Tauri + fallback de navegador
   lib/music.ts             fronteira IPC de catálogo/stream/rate + fallback de navegador
   lib/catalog.ts           merge puro de catálogo (testado)
+  lib/latest.ts            guarda "último request vence" para cargas assíncronas
   lib/i18n.tsx             interface bilíngue (pt-BR / inglês)
   lib/cover.ts             capa determinística a partir de hash
   lib/shortcuts.ts         tabela tecla -> comando; também alimenta a ajuda no app
   lib/crossfade.ts         curvas de sobreposição e regra de início (testado)
   lib/sleepTimer.ts        contas do timer (testado)
+  lib/format.ts            tempo, duração, tamanho e pluralização (testado)
+  lib/miniPlacement.ts     posição lembrada do modo mini e checagem de monitores (testado)
+  lib/motion.ts            respeita prefers-reduced-motion em rolagens programáticas
+  lib/fullscreen.ts        tela cheia nativa do modo cinema
   lib/miniWindow.ts        redimensiona/restaura a janela nativa no modo mini
+  lib/cn.ts                composição de classes
   components/              Sidebar, TopBar, HomeView, CollectionView, ArtistView, SearchView,
-                           LibraryView, TrackTable, PlayerBar, QueuePanel, SignInScreen,
-                           LibraryCookieForm, LyricsPanel, LyricsCinema, DownloadsView,
-                           PlaybackOptions (velocidade, sono, transição), MiniPlayer,
-                           TrackInfoDialog, ShortcutsDialog, ui/Menu, ui/Modal
+                           LibraryView, DownloadsView, LibraryCookieForm, TrackTable,
+                           PlayerBar, QueuePanel, PlaybackOptions, MiniPlayer, Cover,
+                           CollectionCard, LyricsPanel, LyricsCinema, TrackInfoDialog,
+                           ShortcutsDialog, ui/Menu, ui/Modal, ui/Slider, ui/IconButton
 src-tauri/src/
   auth.rs                  device flow, cofre de token e cookie, assinatura SAPISIDHASH
   innertube.rs             cliente real do catálogo (search/browse/home/library/rate)
@@ -337,15 +349,16 @@ src-tauri/src/
   lyrics.rs                letras sincronizadas (LRCLIB) com fallback em texto simples
   downloads.rs             downloads offline (yt-dlp para disco + índice)
   stream.rs                resolução de áudio real via yt-dlp
+  process.rs               spawn de ferramentas sem console + timeout com kill
 tools/screenshots.mjs      harness Playwright que gerou as imagens de preview
 tools/e2e.mjs              harness Playwright da UI desktop (backend simulado)
 vitest.config.ts           configuração dos testes unitários
 ```
 
-Stack: **Tauri 2** (backend Rust, binário de release de ~8 MB, sem Chromium embutido: usa o WebView2 do
-sistema), **React 19** + **TypeScript 6** (strict, sem router nem biblioteca de estado), **Tailwind 4**
-(tokens `@theme` CSS-first, plugin do Vite), **lucide-react** (ícones) e `reqwest` / `sha1` /
-`keyring` no lado Rust.
+Stack: **Tauri 2** (backend Rust, binário de release enxuto, sem Chromium embutido: usa o WebView2 do
+sistema), **React 19** + **TypeScript 7** (strict, sem router nem biblioteca de estado), **Vite 8**,
+**Tailwind 4** (tokens `@theme` CSS-first, plugin do Vite), **lucide-react** (ícones) e `reqwest` /
+`sha1` / `keyring` no lado Rust.
 
 ## Screenshots
 
@@ -397,15 +410,9 @@ e controles.
 
 ## Advisories conhecidos
 
-O Dependabot reporta um advisory moderado no lockfile, aceito em vez de ignorado:
-
-| Crate | Advisory | Por que não dá para corrigir aqui |
-|---|---|---|
-| `glib` 0.18.5 | Unsoundness nas implementações de `Iterator` / `DoubleEndedIterator` de `glib::VariantStrIter`, corrigido na 0.20.0 | `gtk 0.18.2`, trazido pelo backend Linux do Tauri via `muda` e `tao`, fixa `glib = "^0.18"`, então a 0.20.0 não é selecionável. A solução depende de um bump do gtk-rs no Tauri. |
-
-A dependência é **só de Linux**: `glib`, `gtk` e `atk` não são compilados para
-`x86_64-pc-windows-msvc` nem para alvos Apple, então os binários de Windows e macOS não contêm o
-código afetado. Revisitar quando o backend Linux do Tauri migrar para gtk-rs 0.20+.
+O `Cargo.lock` atual resolve `glib` 0.22.11 (Tauri 2.13.1). O advisory antigo de `glib` 0.18.5
+(`VariantStrIter`, corrigido na 0.20.0) não se aplica mais ao lockfile; o Dependabot e o
+`security.yml` continuam acompanhando novas advisories.
 
 ## Segurança
 
@@ -425,7 +432,6 @@ código afetado. Revisitar quando o backend Linux do Tauri migrar para gtk-rs 0.
 - A biblioteca pessoal depende do header `Cookie` de uma aba autenticada, colado à mão. Ele deixa de funcionar quando a sessão do navegador expira.
 - Sem `yt-dlp` no `PATH`, o player cai para o transporte simulado e rotula isso na barra de reprodução.
 - Letras: ao abrir o painel, artista, título e álbum são enviados ao LRCLIB. Com o painel fechado, nada é enviado.
-- O advisory do `glib` no Linux está aceito; ver [Advisories conhecidos](#advisories-conhecidos).
 - Os testes Rust que tocam serviços reais são opt-in (`YTM_LIVE=1`) e não rodam no CI.
 
 ## Documentação

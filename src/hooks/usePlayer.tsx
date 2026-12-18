@@ -178,7 +178,9 @@ const TICK_MS = 250;
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const [state, dispatch] = useReducer(reducer, undefined, () => createInitialState(loadPreferences()));
+  const initialPreferences = useRef<Preferences | null>(null);
+  if (initialPreferences.current === null) initialPreferences.current = loadPreferences();
+  const [state, dispatch] = useReducer(reducer, initialPreferences.current, createInitialState);
   const [engine, setEngine] = useState<PlaybackEngine>("sim");
   const [resolverAvailable, setResolverAvailable] = useState<boolean | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -493,7 +495,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [state.isPlaying, engine]);
 
   // The last persisted shape, so either effect below can write the whole thing.
-  const persisted = useRef<Preferences>(loadPreferences());
+  const persisted = useRef<Preferences>(initialPreferences.current);
 
   // Structural changes (and the pause/unpause beat) write immediately.
   useEffect(() => {

@@ -331,6 +331,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo<CatalogApi>(() => {
     const { collections, tracks } = maps;
+    const downloadedIds = new Set(downloads.map((entry) => entry.id));
 
     const libraryCollections =
       library && library.available
@@ -381,7 +382,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         year: 0,
         plays: "",
       })),
-      isDownloaded: (id) => downloads.some((entry) => entry.id === id),
+      isDownloaded: (id) => downloadedIds.has(id),
       download,
       downloadMany,
       removeDownload,

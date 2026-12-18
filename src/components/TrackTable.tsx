@@ -130,7 +130,7 @@ export function TrackTable({
           const saved = isDownloaded(track.id);
           return (
             <div
-              key={track.id}
+              key={`${track.id}-${index}`}
               role="row"
               onDoubleClick={() => play(tracks, index)}
               onContextMenu={(event) => {
