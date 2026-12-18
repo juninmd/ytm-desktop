@@ -62,6 +62,11 @@ export function CollectionView({
     setLoading(true);
     setFailed(false);
     ensureCollection(initial.id)
+      .then((loaded) => {
+        // A missing collection resolves `undefined`; without a failure state
+        // the page would stay blank forever.
+        if (!cancelled && !loaded) setFailed(true);
+      })
       .catch(() => {
         if (!cancelled) setFailed(true);
       })
@@ -82,7 +87,7 @@ export function CollectionView({
     if (loading) {
       return (
         <div className="grid place-items-center py-24">
-          <Spinner size={24} label={t("collection.loadingFailed")} />
+          <Spinner size={24} label={t("collection.loading")} />
         </div>
       );
     }
@@ -193,7 +198,7 @@ export function CollectionView({
       <div className="mx-6 rounded-lg bg-black/25 py-2">
         {loading ? (
           <div className="grid place-items-center py-10">
-            <Spinner size={20} label={t("collection.loadingFailed")} />
+            <Spinner size={20} label={t("collection.loading")} />
           </div>
         ) : failed && tracks.length === 0 ? (
           <p className="px-4 py-10 text-center text-sm text-muted">

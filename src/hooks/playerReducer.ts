@@ -221,12 +221,15 @@ export function reducer(state: PlayerState, action: Action): PlayerState {
     case "play": {
       const size = action.queue.length;
       if (size === 0) return state;
-      const order = state.shuffle ? shuffledOrder(size, action.startIndex) : identityOrder(size);
+      const start = Number.isInteger(action.startIndex)
+        ? Math.min(Math.max(action.startIndex, 0), size - 1)
+        : 0;
+      const order = state.shuffle ? shuffledOrder(size, start) : identityOrder(size);
       return {
         ...state,
         queue: action.queue,
         order,
-        cursor: state.shuffle ? 0 : action.startIndex,
+        cursor: state.shuffle ? 0 : start,
         isPlaying: true,
         position: 0,
         needsRadio: false,

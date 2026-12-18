@@ -146,13 +146,15 @@ export function useAuth(): AuthApi {
   }, [status, deviceCode]);
 
   const start = useCallback(async () => {
-    generation.current += 1;
+    const run = (generation.current += 1);
     setError(null);
     try {
       const code = await beginDeviceFlow();
+      if (generation.current !== run) return;
       setDeviceCode(code);
       setStatus("awaiting");
     } catch (cause) {
+      if (generation.current !== run) return;
       setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("error");
     }

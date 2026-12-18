@@ -86,6 +86,7 @@ const pt = {
   "common.tracks": "{count} faixas",
   "common.track": "{count} faixa",
 
+  "collection.loading": "Carregando coleção…",
   "collection.loadingFailed": "Não foi possível abrir esta coleção",
   "collection.loadingFailedHint": "Verifique a conexão e tente de novo.",
   "collection.tracksFailed": "Não foi possível carregar as faixas.",
@@ -384,6 +385,7 @@ const en: Record<MessageKey, string> = {
   "common.tracks": "{count} tracks",
   "common.track": "{count} track",
 
+  "collection.loading": "Loading collection…",
   "collection.loadingFailed": "Could not open this collection",
   "collection.loadingFailedHint": "Check the connection and try again.",
   "collection.tracksFailed": "Could not load the tracks.",
