@@ -44,6 +44,14 @@ describe("playback reducer", () => {
     expect(reducer(before, { type: "play", queue: [], startIndex: 0 })).toBe(before);
   });
 
+  it("clamps an out-of-range start index instead of losing the track", () => {
+    expect(currentTrack(playing(createInitialState(prefs()), 99))?.id).toBe("c");
+    expect(currentTrack(playing(createInitialState(prefs()), -5))?.id).toBe("a");
+    expect(currentTrack(playing(createInitialState(prefs()), Number.NaN))?.id).toBe("a");
+    const shuffled = reducer(createInitialState(prefs()), { type: "shuffle" });
+    expect(currentTrack(playing(shuffled, 99))?.id).toBe("c");
+  });
+
   it("keeps the chosen track first when shuffle is on", () => {
     const shuffled = reducer(createInitialState(prefs()), { type: "shuffle" });
     const state = playing(shuffled, 2);

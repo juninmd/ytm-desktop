@@ -99,7 +99,11 @@ await page.addInitScript(
           case "music_search":
             return {
               collections: [],
-              tracks: [track, { ...track, id: "v2", title: "Segunda Faixa", albumId: "al2" }],
+              tracks: [
+                track,
+                { ...track, id: "v2", title: "Segunda Faixa", albumId: "al2" },
+                { ...track, id: "v3", title: "Faixa Fantasma", albumId: "ghost" },
+              ],
               sections: [],
             };
           case "music_more":
@@ -107,6 +111,9 @@ await page.addInitScript(
           case "music_radio":
             return [track];
           case "music_browse":
+            if (args?.id === "ghost") {
+              return { collections: [], tracks: [], sections: [] };
+            }
             if (args?.id?.startsWith("UC")) {
               return {
                 collections: [
@@ -339,6 +346,22 @@ await page.waitForFunction(
   { timeout: 3000 },
 );
 check("Go to album opens the track's album", true);
+await page.getByRole("searchbox", { name: "Buscar no catálogo" }).fill("faixa");
+await page.waitForSelector("text=Segunda Faixa");
+
+// A collection the backend cannot open shows an error with a retry, not a blank page.
+await page.getByRole("row").filter({ hasText: "Faixa Fantasma" }).first().click({ button: "right" });
+await page.getByRole("menuitem", { name: "Ir para o álbum" }).click();
+await page.waitForSelector("text=Não foi possível abrir esta coleção");
+await page.getByRole("button", { name: "Tentar de novo" }).click();
+await page.waitForFunction(
+  () =>
+    window.__invokeCalls.filter((call) => call.cmd === "music_browse" && call.args?.id === "ghost")
+      .length >= 2,
+  null,
+  { timeout: 3000 },
+);
+check("a missing collection is retryable instead of blank", true);
 await page.getByRole("searchbox", { name: "Buscar no catálogo" }).fill("faixa");
 await page.waitForSelector("text=Segunda Faixa");
 

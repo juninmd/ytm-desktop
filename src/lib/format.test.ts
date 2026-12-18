@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes } from "./format";
+import { formatBytes, formatTime } from "./format";
+
+describe("formatTime", () => {
+  it("formats whole seconds and clamps negative values", () => {
+    expect(formatTime(213)).toBe("3:33");
+    expect(formatTime(-4)).toBe("0:00");
+  });
+
+  it("never renders NaN or Infinity for a bad playhead", () => {
+    expect(formatTime(Number.NaN)).toBe("0:00");
+    expect(formatTime(Number.POSITIVE_INFINITY)).toBe("0:00");
+  });
+});
 
 describe("formatBytes", () => {
   it("scales through the binary units", () => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Play } from "lucide-react";
-import { Spinner } from "@juninmd/sonido";
+import { Button, Spinner } from "@juninmd/sonido";
 import { useCatalog } from "../hooks/useCatalog";
 import { usePlayCollection } from "../hooks/usePlayCollection";
 import { heroStyle } from "../lib/cover";
@@ -26,17 +26,34 @@ export function ArtistView({
   const { t } = useI18n();
   const [loading, setLoading] = useState(!getCollection(id));
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const attempted = useRef<string | null>(null);
 
   useEffect(() => {
     if (attempted.current === id) return;
     attempted.current = id;
+    let cancelled = false;
     setLoading(true);
     setFailed(false);
     ensureCollection(id)
-      .catch(() => setFailed(true))
-      .finally(() => setLoading(false));
-  }, [id, ensureCollection]);
+      .then((loaded) => {
+        if (!cancelled && !loaded) setFailed(true);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, ensureCollection, attempt]);
+
+  const retry = () => {
+    attempted.current = null;
+    setAttempt((value) => value + 1);
+  };
 
   const artist = getCollection(id);
   const sections = getSections(id);
@@ -46,9 +63,14 @@ export function ArtistView({
     return (
       <div className="grid place-items-center px-6 py-24 text-center">
         {loading ? (
-          <Spinner size={24} label={t("collection.loadingFailed")} />
+          <Spinner size={24} label={t("collection.loading")} />
         ) : failed ? (
-          <p className="text-sm text-muted">{t("collection.loadingFailed")}</p>
+          <>
+            <p className="text-sm text-muted">{t("collection.loadingFailed")}</p>
+            <Button variant="secondary" onClick={retry} className="mt-4 self-center">
+              {t("common.retry")}
+            </Button>
+          </>
         ) : null}
       </div>
     );

@@ -1,6 +1,6 @@
 /** `213` -> `3:33`. Hours are dropped, matching YouTube Music. */
 export function formatTime(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
+  const total = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   const minutes = Math.floor(total / 60);
   const rest = total % 60;
   return `${minutes}:${rest.toString().padStart(2, "0")}`;
