@@ -1,4 +1,4 @@
-import { Compass, Download, Heart, Home, Languages, Library, LogOut, Music2, Plus, Search } from "lucide-react";
+import { Compass, Download, Heart, Home, Languages, Library, LogOut, Music2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Badge, NavRail } from "@juninmd/sonido";
 import { useCatalog } from "../hooks/useCatalog";
@@ -79,14 +79,6 @@ export function Sidebar({ view, onNavigate, session, onSignOut }: Props) {
             <Library className="size-4" />
             {t("nav.yourLibrary")}
           </h2>
-          <div className="flex items-center">
-            <IconButton label={t("nav.searchLibrary")} className="app-icon-sm">
-              <Search className="size-4" />
-            </IconButton>
-            <IconButton label={t("nav.createPlaylist")} className="app-icon-sm">
-              <Plus className="size-4" />
-            </IconButton>
-          </div>
         </header>
 
         <div className="scroll-area min-h-0 flex-1 overflow-y-auto px-2 pb-2">

@@ -90,9 +90,6 @@ export function HomeView({ onOpen }: { onOpen: (collection: Collection) => void 
                 <h2 className="text-xl font-bold tracking-tight">{shelf.title}</h2>
                 {shelf.subtitle && <p className="text-xs text-muted">{shelf.subtitle}</p>}
               </div>
-              <button type="button" className="text-xs font-semibold text-muted hover:text-fg">
-                {t("home.showAll")}
-              </button>
             </div>
 
             <div className="no-scrollbar -mx-2 mt-3 flex gap-1 overflow-x-auto px-2 pb-1">
