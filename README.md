@@ -297,12 +297,22 @@ cinema da letra, o modo mini e os atalhos. Gera `10` a `22`.
 
 ## Gates de CI
 
-| Workflow | O que checa |
-|---|---|
-| `ci.yml` (`verify`, Windows) | `npm ci`, `npm run build` (tsc + vite), `npm test` (Vitest), e2e com backend simulado, `cargo fmt --check`, `cargo clippy -D clippy::all`, `cargo test --lib` |
-| `security.yml` | Varredura de segurança pelo workflow reutilizável `juninmd/base-actions` (push em `main`, semanal e manual) |
-| `sast.yml` | Análise estática (Semgrep) em push para `main`/`master` e manual |
-| `central-validate.yml` | Validação central de pull requests via `juninmd/base-actions` |
+Os gates de segurança e validação vêm dos workflows reutilizáveis do
+[`juninmd/base-actions`](https://github.com/juninmd/base-actions), sempre referenciados por `@main`:
+
+| Workflow | Guardrail | O que checa |
+|---|---|---|
+| `central-validate.yml` | `reusable-validate.yml@main` | Validação central de pull requests (build, lint, testes, audit e segredos) |
+| `security.yml` | `reusable-security-scan.yml@main` | Varredura de segredos no histórico git (Gitleaks + TruffleHog) em push para `main`, semanal (cron pré-existente) e manual |
+| `sast.yml` | `reusable-sast.yml@main` | Análise estática do filesystem (TruffleHog, Trivy, Semgrep e zizmor; `fail-semgrep: false` no primeiro ciclo) em push para `main`/`master` e manual |
+| `comments-scan.yml` | `reusable-comments-scan.yml@main` | Segredos em issues, PRs, comentários, reviews e releases; gatilhos de evento (`issue_comment`, `issues`, `pull_request_review`, `pull_request_review_comment`) + `workflow_dispatch`, sem cron |
+| `ci.yml` (`verify`, Windows) | Pipeline próprio | `npm ci`, `npm run build` (tsc + vite), `npm test` (Vitest), e2e com backend simulado, `cargo fmt --check`, `cargo clippy -D clippy::all`, `cargo test --lib` |
+
+Higiene dos workflows: `permissions` mínimo no topo (`contents: read`, mais `issues: read` e
+`pull-requests: read` no job do `comments-scan`), `timeout-minutes` em jobs com runner, `concurrency`
+com `cancel-in-progress: true` nos workflows com `pull_request` e actions de terceiros fixadas por SHA
+completo de commit com a tag no comentário. Release Drafter não se aplica: o repositório não mantém
+releases próprias nem configuração de `release-drafter`.
 
 ## Estrutura do projeto
 
