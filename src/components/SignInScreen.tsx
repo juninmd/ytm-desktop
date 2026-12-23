@@ -173,6 +173,19 @@ export function SignInScreen({ auth }: { auth: AuthApi }) {
         <h2 className="mt-5 text-2xl font-semibold tracking-tight">{t("signin.title")}</h2>
         <p className="mt-2 text-sm text-muted">{t("signin.intro")}</p>
 
+        {auth.notice && (
+          <div
+            role="status"
+            className="mt-5 flex items-start gap-2.5 rounded-lg border border-line bg-panel p-3 text-xs text-fg/90"
+          >
+            <TriangleAlert className="mt-px size-4 shrink-0 text-muted" />
+            <div>
+              <p className="font-medium">{t("auth.revokeTitle")}</p>
+              <p className="mt-0.5 break-words text-muted">{auth.notice}</p>
+            </div>
+          </div>
+        )}
+
         {auth.error && (
           <div className="mt-5 flex items-start gap-2.5 rounded-lg border border-accent/40 bg-accent/10 p-3 text-xs text-fg/90">
             <TriangleAlert className="mt-px size-4 shrink-0 text-accent" />

@@ -183,6 +183,8 @@ await page.addInitScript(
             return { x: 120, y: 80 };
           case "cookie_browsers":
             return ["firefox", "chrome"];
+          case "auth_sign_out":
+            return { revoked: true };
           case "auth_save_cookies":
           case "auth_clear_cookies":
             return null;
