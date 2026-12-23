@@ -62,12 +62,29 @@ export async function restoreSession(): Promise<Session | null> {
   return mockDeviceFlow.restore();
 }
 
-export async function signOut(): Promise<void> {
+/** What sign-out achieved on Google's side (`SignOutOutcome` in `auth.rs`). */
+export type SignOutOutcome = {
+  /** `false` when the grant may still be valid on Google's side (#52). */
+  revoked: boolean;
+};
+
+/** Link where the user can revoke the app's access by hand. */
+export const GOOGLE_PERMISSIONS_URL = "https://myaccount.google.com/permissions";
+
+export async function signOut(): Promise<SignOutOutcome> {
   if (isDesktop()) {
-    await invoke("auth_sign_out");
-    return;
+    return invoke<SignOutOutcome>("auth_sign_out");
   }
   mockDeviceFlow.clear();
+  return { revoked: true };
+}
+
+/**
+ * #52: the local session is always cleared, but when Google did not confirm
+ * the revocation the user has to be told, or a still-valid grant goes unnoticed.
+ */
+export function revocationFailed(outcome: SignOutOutcome | null | undefined): boolean {
+  return outcome?.revoked === false;
 }
 
 export async function openVerificationUrl(url: string): Promise<void> {

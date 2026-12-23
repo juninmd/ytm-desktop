@@ -314,6 +314,9 @@ const pt = {
     "Pré-visualização no navegador: o fluxo de dispositivo está simulado. No app Tauri, as mesmas chamadas chegam ao backend Rust.",
   "auth.denied": "Autorização recusada nesta conta.",
   "auth.expired": "O código expirou. Gere um novo para continuar.",
+  "auth.revokeTitle": "Sessão encerrada só neste computador",
+  "auth.revokeFailed":
+    "O Google não confirmou a revogação do acesso. Para garantir, remova o YTM Desktop em {url}.",
 
   "app.loading": "Carregando o player",
   "app.noAudio": "Áudio real indisponível:",
@@ -613,6 +616,9 @@ const en: Record<MessageKey, string> = {
     "Browser preview: the device flow is simulated. In the Tauri app the same calls reach the Rust backend.",
   "auth.denied": "Authorisation refused for this account.",
   "auth.expired": "The code expired. Generate a new one to continue.",
+  "auth.revokeTitle": "Signed out on this computer only",
+  "auth.revokeFailed":
+    "Google did not confirm the access was revoked. To be sure, remove YTM Desktop at {url}.",
 
   "app.loading": "Loading the player",
   "app.noAudio": "Real audio unavailable:",

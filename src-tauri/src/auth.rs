@@ -263,19 +263,46 @@ pub async fn auth_restore_session() -> Result<Option<Session>, String> {
     Ok(Some(fetch_profile(&access_token).await))
 }
 
-/// Signs out: revokes the grant on Google's side (best effort) and clears the
-/// stored refresh token. Revoking matters — otherwise a leaked token stays
-/// valid until it expires.
+/// What sign-out achieved on Google's side, so the UI can say so.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SignOutOutcome {
+    /// `false` when a grant may still be valid on Google's side: the revoke
+    /// call failed, or the stored token could not even be read to revoke it.
+    pub revoked: bool,
+}
+
+/// Why revocation failed. Carries no token, body or upstream message, so it
+/// is safe to log.
+#[derive(Debug, PartialEq, Eq)]
+enum RevokeFailure {
+    VaultRead,
+    Network,
+    Status(u16),
+}
+
+impl RevokeFailure {
+    fn describe(&self) -> String {
+        match self {
+            Self::VaultRead => "vault read failed".to_string(),
+            Self::Network => "network error".to_string(),
+            Self::Status(code) => format!("HTTP {code}"),
+        }
+    }
+}
+
+/// Signs out: revokes the grant on Google's side and clears the stored
+/// refresh token. Revoking matters — otherwise a leaked token stays valid
+/// until it expires — so a failed revocation is reported, not swallowed (#52).
+/// Local state is cleared either way.
 #[tauri::command]
-pub async fn auth_sign_out() -> Result<(), String> {
-    if let Ok(Some(token)) = load_refresh_token() {
-        // Bounded: a blackholed network must not stall sign-out.
-        let _ = http()
-            .post(REVOKE_ENDPOINT)
-            .timeout(std::time::Duration::from_secs(5))
-            .form(&[("token", token.as_str())])
-            .send()
-            .await;
+pub async fn auth_sign_out() -> Result<SignOutOutcome, String> {
+    let revocation = revoke_stored_grant(load_refresh_token(), http(), REVOKE_ENDPOINT).await;
+    if let Err(failure) = &revocation {
+        eprintln!(
+            "auth: sign-out could not revoke the Google grant ({})",
+            failure.describe()
+        );
     }
     // Resolved stream urls are capability-bearing; drop them with the session.
     crate::stream::clear_cache();
@@ -284,7 +311,54 @@ pub async fn auth_sign_out() -> Result<(), String> {
     // Os dois passos são tentados; o erro do primeiro não pula o segundo.
     let cookie_result = clear_cookie_header();
     clear_refresh_token()?;
-    cookie_result
+    cookie_result?;
+    Ok(SignOutOutcome {
+        revoked: revocation.is_ok(),
+    })
+}
+
+/// Revokes whatever grant the vault holds. `Ok` means nothing valid is left
+/// on Google's side: revoked now, already dead, or never stored. Client and
+/// endpoint are parameters so the failure paths are testable offline.
+async fn revoke_stored_grant(
+    stored: Result<Option<String>, String>,
+    client: &reqwest::Client,
+    endpoint: &str,
+) -> Result<(), RevokeFailure> {
+    let token = match stored {
+        Ok(Some(token)) => token,
+        Ok(None) => return Ok(()),
+        // The token may still exist (and be valid); skipping silently would
+        // hide exactly the case this function exists for.
+        Err(_) => return Err(RevokeFailure::VaultRead),
+    };
+
+    let response = client
+        .post(endpoint)
+        // Bounded: a blackholed network must not stall sign-out.
+        .timeout(std::time::Duration::from_secs(5))
+        .form(&[("token", token.as_str())])
+        .send()
+        .await
+        .map_err(|_| RevokeFailure::Network)?;
+
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    // Google answers an already revoked or expired grant with
+    // 400 `invalid_token`: nothing is left to revoke.
+    if status == reqwest::StatusCode::BAD_REQUEST {
+        let body = response.text().await.unwrap_or_default();
+        let already_dead = serde_json::from_str::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|value| value.get("error")?.as_str().map(|e| e == "invalid_token"))
+            .unwrap_or(false);
+        if already_dead {
+            return Ok(());
+        }
+    }
+    Err(RevokeFailure::Status(status.as_u16()))
 }
 
 /// Stores the browser cookie used to reach the personal library.
@@ -615,6 +689,146 @@ mod tests {
         let huge = format!("SAPISID={}", "a".repeat(MAX_COOKIE_BYTES));
         assert!(validate_cookie_header(&huge).is_err());
         assert_eq!(validate_cookie_header("  ").unwrap(), "");
+    }
+
+    /// One-shot HTTP server on 127.0.0.1: answers the first request with
+    /// `status` + `body` and hands the raw request back for inspection.
+    fn serve_once(status: &str, body: &str) -> (String, std::thread::JoinHandle<String>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("binds");
+        let endpoint = format!("http://{}/revoke", listener.local_addr().expect("addr"));
+        let response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accepts");
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 1024];
+            // Read headers, then exactly Content-Length bytes of form body.
+            loop {
+                let read = stream.read(&mut chunk).expect("reads");
+                request.extend_from_slice(&chunk[..read]);
+                let text = String::from_utf8_lossy(&request).to_string();
+                if let Some(split) = text.find("\r\n\r\n") {
+                    let length = text[..split]
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            name.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().ok())?
+                        })
+                        .unwrap_or(0);
+                    if request.len() >= split + 4 + length {
+                        break;
+                    }
+                }
+                if read == 0 {
+                    break;
+                }
+            }
+            stream.write_all(response.as_bytes()).expect("writes");
+            String::from_utf8_lossy(&request).to_string()
+        });
+        (endpoint, handle)
+    }
+
+    fn revoke(stored: Result<Option<String>, String>, endpoint: &str) -> Result<(), RevokeFailure> {
+        // Own client without proxy: the stub servers live on loopback, and a
+        // proxy from the environment would turn "connection refused" into a 5xx.
+        static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+        let client = CLIENT.get_or_init(|| {
+            reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .expect("test client builds")
+        });
+        tauri::async_runtime::block_on(revoke_stored_grant(stored, client, endpoint))
+    }
+
+    #[test]
+    fn sign_out_reports_a_revocation_rejected_with_http_500() {
+        let (endpoint, server) = serve_once("500 Internal Server Error", "{}");
+        let outcome = revoke(Ok(Some("refresh-token".to_string())), &endpoint);
+        assert_eq!(outcome, Err(RevokeFailure::Status(500)));
+        // The grant really was sent to the revoke endpoint.
+        assert!(
+            server
+                .join()
+                .expect("server")
+                .contains("token=refresh-token")
+        );
+    }
+
+    #[test]
+    fn sign_out_reports_a_revocation_that_never_reached_google() {
+        // Bind and drop: nothing listens on the port, so the connect fails.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .expect("binds")
+            .local_addr()
+            .expect("addr")
+            .port();
+        let outcome = revoke(
+            Ok(Some("refresh-token".to_string())),
+            &format!("http://127.0.0.1:{port}/revoke"),
+        );
+        assert_eq!(outcome, Err(RevokeFailure::Network));
+    }
+
+    #[test]
+    fn sign_out_reports_a_vault_read_failure_instead_of_skipping_it() {
+        // Port 9 (discard) is never contacted: there is no token to send.
+        let outcome = revoke(
+            Err("cofre indisponível".to_string()),
+            "http://127.0.0.1:9/revoke",
+        );
+        assert_eq!(outcome, Err(RevokeFailure::VaultRead));
+    }
+
+    #[test]
+    fn sign_out_counts_a_successful_or_already_dead_grant_as_revoked() {
+        let (endpoint, server) = serve_once("200 OK", "{}");
+        assert_eq!(
+            revoke(Ok(Some("refresh-token".to_string())), &endpoint),
+            Ok(())
+        );
+        server.join().expect("server");
+
+        // Google answers an already revoked/expired grant with 400 invalid_token:
+        // nothing valid is left on its side, so there is nothing to warn about.
+        let (endpoint, server) = serve_once(
+            "400 Bad Request",
+            r#"{"error":"invalid_token","error_description":"Token expired or revoked"}"#,
+        );
+        assert_eq!(
+            revoke(Ok(Some("refresh-token".to_string())), &endpoint),
+            Ok(())
+        );
+        server.join().expect("server");
+
+        // Any other 400 is a real failure.
+        let (endpoint, server) = serve_once("400 Bad Request", r#"{"error":"invalid_request"}"#);
+        assert_eq!(
+            revoke(Ok(Some("refresh-token".to_string())), &endpoint),
+            Err(RevokeFailure::Status(400))
+        );
+        server.join().expect("server");
+
+        // No stored grant: nothing to revoke, nothing to warn about.
+        assert_eq!(revoke(Ok(None), "http://127.0.0.1:9/revoke"), Ok(()));
+    }
+
+    #[test]
+    fn revocation_failures_are_described_without_secrets() {
+        assert_eq!(RevokeFailure::Status(500).describe(), "HTTP 500");
+        assert_eq!(RevokeFailure::Network.describe(), "network error");
+        assert_eq!(RevokeFailure::VaultRead.describe(), "vault read failed");
+    }
+
+    #[test]
+    fn sign_out_outcome_serialises_the_shape_the_ui_expects() {
+        let outcome = serde_json::to_value(SignOutOutcome { revoked: false }).expect("serialises");
+        assert_eq!(outcome, serde_json::json!({ "revoked": false }));
     }
 
     #[test]

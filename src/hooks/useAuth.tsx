@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import {
+  GOOGLE_PERMISSIONS_URL,
   beginDeviceFlow,
   demoSession,
   isDesktop,
   openVerificationUrl,
   pollDeviceFlow,
   restoreSession,
+  revocationFailed,
   signOut,
   type DeviceCode,
   type Session,
@@ -19,6 +21,8 @@ export type AuthApi = {
   session: Session | null;
   deviceCode: DeviceCode | null;
   error: string | null;
+  /** Non-blocking warning, e.g. sign-out could not revoke the grant on Google (#52). */
+  notice: string | null;
   /** True while the preview backend stands in for the Rust one. */
   simulated: boolean;
   secondsLeft: number;
@@ -35,6 +39,7 @@ export function useAuth(): AuthApi {
   const [session, setSession] = useState<Session | null>(null);
   const [deviceCode, setDeviceCode] = useState<DeviceCode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
   // Read through a ref so the polling effect never restarts on a language change.
@@ -148,6 +153,7 @@ export function useAuth(): AuthApi {
   const start = useCallback(async () => {
     const run = (generation.current += 1);
     setError(null);
+    setNotice(null);
     try {
       const code = await beginDeviceFlow();
       if (generation.current !== run) return;
@@ -171,8 +177,12 @@ export function useAuth(): AuthApi {
     // #11: falha do signOut (ex.: cofre indisponível) não pode virar unhandled
     // rejection nem prender a UI como conectada — o estado local sempre limpa
     // e o erro fica visível.
+    setNotice(null);
     try {
-      await signOut();
+      const outcome = await signOut();
+      if (revocationFailed(outcome)) {
+        setNotice(tRef.current("auth.revokeFailed", { url: GOOGLE_PERMISSIONS_URL }));
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -198,6 +208,7 @@ export function useAuth(): AuthApi {
     session,
     deviceCode,
     error,
+    notice,
     simulated: !isDesktop(),
     secondsLeft,
     start,

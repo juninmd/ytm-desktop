@@ -120,9 +120,14 @@ npm run tauri dev
 ```
 
 Sign out is `auth_sign_out`, which revokes the grant on Google's side
-(`POST https://oauth2.googleapis.com/revoke`, best effort) and then deletes the
-vault entry. The account page <https://myaccount.google.com/permissions> still
-lists every grant if you want to audit them.
+(`POST https://oauth2.googleapis.com/revoke`, 5 s timeout) and then deletes the
+vault entry. It returns `{ revoked: boolean }`: `false` when the vault could not
+be read, the request never reached Google, or Google answered with an error
+(a `400 invalid_token` for an already dead grant counts as revoked). The local
+session is cleared either way, the failure is logged without the token or the
+response body, and the sign-in screen tells the user to remove the app at
+<https://myaccount.google.com/permissions>, which lists every grant if you want
+to audit them.
 
 ## Browser preview
 
