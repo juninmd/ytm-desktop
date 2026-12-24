@@ -165,6 +165,29 @@
   transform: scaleY(0.28);
 }
 
+/* Sound on its way: a ring turns around the play button. */
+@keyframes buffering {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.buffering,
+.sn-button.buffering {
+  position: relative;
+  overflow: visible;
+}
+.buffering::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border: 2px solid transparent;
+  border-top-color: var(--color-accent);
+  border-right-color: var(--color-accent);
+  border-radius: 999px;
+  animation: buffering 800ms linear infinite;
+  pointer-events: none;
+}
+
 /* Vertical range inputs (volume, seek) drawn from the theme. */
 input[type="range"].slider {
   -webkit-appearance: none;

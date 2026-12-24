@@ -70,6 +70,11 @@ export type PlayerState = {
   liked: string[];
   /** Increments on every new play so a replay reloads the audio element. */
   playToken: number;
+  /**
+   * Increments when the playing track must go back to its start without being
+   * loaded again (previous past the intro, next under repeat one).
+   */
+  restarts: number;
   /** True when the queue ran out and a radio should be fetched to continue. */
   needsRadio: boolean;
   /** Whether to continue with the radio when the queue ends. */

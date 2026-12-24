@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CircleCheck, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { CollectionView } from "./components/CollectionView";
 import { ArtistView } from "./components/ArtistView";
 import { DownloadsView } from "./components/DownloadsView";
@@ -8,6 +8,7 @@ import { LibraryView } from "./components/LibraryView";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { LyricsCinema } from "./components/LyricsCinema";
 import { LyricsPanel } from "./components/LyricsPanel";
+import { Notice } from "./components/Notice";
 import { PlayerBar } from "./components/PlayerBar";
 import { QueuePanel } from "./components/QueuePanel";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
@@ -186,15 +187,18 @@ function Workspace({
   // radio effect and the shortcuts above keep running underneath.
   if (miniMode.mini) {
     return (
-      <MiniPlayer
-        pinned={miniMode.pinned}
-        onTogglePin={miniMode.togglePin}
-        queueOpen={miniMode.queueOpen}
-        onToggleQueue={() => void miniMode.toggleQueue()}
-        autoHide={miniMode.autoHide}
-        onToggleAutoHide={miniMode.toggleAutoHide}
-        onExit={() => void miniMode.toggle()}
-      />
+      <>
+        <MiniPlayer
+          pinned={miniMode.pinned}
+          onTogglePin={miniMode.togglePin}
+          queueOpen={miniMode.queueOpen}
+          onToggleQueue={() => void miniMode.toggleQueue()}
+          autoHide={miniMode.autoHide}
+          onToggleAutoHide={miniMode.toggleAutoHide}
+          onExit={() => void miniMode.toggle()}
+        />
+        <Notice notice={notice} tone={player.noticeTone} onDismiss={dismissNotice} className="bottom-2" />
+      </>
     );
   }
 
@@ -252,26 +256,7 @@ function Workspace({
         {helpOpen && <ShortcutsDialog onClose={() => setHelpOpen(false)} />}
         {infoTrack && <TrackInfoDialog track={infoTrack} onClose={() => setInfoTrack(null)} />}
 
-        {notice && (
-          <div className="pointer-events-none fixed inset-x-0 bottom-[104px] z-50 flex justify-center px-4">
-            <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-line bg-raised px-4 py-2 text-xs text-fg shadow-[0_10px_30px_rgb(0_0_0/0.5)]">
-              {player.noticeTone === "info" ? (
-                <CircleCheck className="size-3.5 shrink-0 text-accent" />
-              ) : (
-                <TriangleAlert className="size-3.5 shrink-0 text-accent" />
-              )}
-              {notice}
-              <button
-                type="button"
-                onClick={dismissNotice}
-                aria-label={t("app.dismiss")}
-                className="text-subtle transition-colors hover:text-fg"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-        )}
+        <Notice notice={notice} tone={player.noticeTone} onDismiss={dismissNotice} className="bottom-[104px]" />
       </div>
     </NavigationProvider>
   );

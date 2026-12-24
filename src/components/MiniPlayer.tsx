@@ -44,8 +44,22 @@ export function MiniPlayer({
   onToggleAutoHide,
   onExit,
 }: Props) {
-  const { state, current, upNext, toggle, next, previous, seek, setVolume, toggleMute, isLiked, toggleLike, jump, dequeue } =
-    usePlayer();
+  const {
+    state,
+    current,
+    buffering,
+    upNext,
+    toggle,
+    next,
+    previous,
+    seek,
+    setVolume,
+    toggleMute,
+    isLiked,
+    toggleLike,
+    jump,
+    dequeue,
+  } = usePlayer();
   const { t } = useI18n();
   const liked = current ? isLiked(current.id) : false;
   const VolumeIcon = state.muted || state.volume === 0 ? VolumeX : state.volume < 0.5 ? Volume1 : Volume2;
@@ -129,7 +143,11 @@ export function MiniPlayer({
                 onClick={toggle}
                 disabled={!current}
                 aria-label={state.isPlaying ? t("player.pause") : t("player.play")}
-                className="grid size-8 place-items-center rounded-full bg-white text-canvas transition hover:scale-105 active:scale-100 disabled:pointer-events-none disabled:opacity-40"
+                aria-busy={buffering || undefined}
+                className={cn(
+                  "grid size-8 place-items-center rounded-full bg-white text-canvas transition hover:scale-105 active:scale-100 disabled:pointer-events-none disabled:opacity-40",
+                  buffering && "buffering",
+                )}
               >
                 {state.isPlaying ? (
                   <Pause className="size-4 fill-current" />

@@ -11,8 +11,8 @@ export type Action =
   | { type: "play"; queue: Track[]; startIndex: number }
   | { type: "toggle" }
   | { type: "tick"; delta: number }
-  | { type: "sync"; position: number }
-  | { type: "duration"; duration: number }
+  | { type: "sync"; position: number; from?: LoadedTrack }
+  | { type: "duration"; duration: number; from?: LoadedTrack }
   | { type: "seek"; position: number }
   | { type: "next"; manual: boolean }
   | { type: "previous" }
@@ -35,6 +35,12 @@ export type Action =
   | { type: "rate"; value: number }
   | { type: "crossfade"; seconds: number }
   | { type: "stop-after"; value: boolean };
+
+/**
+ * What an audio element was loaded with. Its events can still arrive after the
+ * player moved on, and must not touch the track that plays now.
+ */
+export type LoadedTrack = { trackId: string; playToken: number };
 
 export type Preferences = {
   volume: number;
@@ -100,6 +106,7 @@ export function createInitialState(preferences: Preferences = DEFAULT_PREFERENCE
     repeat: preferences.repeat,
     liked: preferences.liked,
     playToken: 0,
+    restarts: 0,
     needsRadio: false,
     autoplay: preferences.autoplay,
     rate: clamp(preferences.rate, MIN_RATE, MAX_RATE),
@@ -180,6 +187,11 @@ function arrive(state: PlayerState, cursor: number): PlayerState {
   };
 }
 
+/** Back to the start of the same track; the audio element follows `restarts`. */
+function restart(state: PlayerState): PlayerState {
+  return { ...state, position: 0, restarts: state.restarts + 1 };
+}
+
 /** A track played to its end, from either the real element or the simulation. */
 function finishTrack(state: PlayerState, track: Track): PlayerState {
   if (state.stopAfterTrack) {
@@ -254,12 +266,14 @@ export function reducer(state: PlayerState, action: Action): PlayerState {
 
     /** The real audio element reporting its playhead. */
     case "sync":
+      if (isStale(state, action.from)) return state;
       return { ...state, position: action.position };
 
     /** The real audio element reporting its duration, which the API omits. */
     case "duration": {
       const index = state.order[state.cursor];
       const track = state.queue[index];
+      if (isStale(state, action.from)) return state;
       if (!track || !Number.isFinite(action.duration) || track.duration === action.duration) {
         return state;
       }
@@ -277,18 +291,16 @@ export function reducer(state: PlayerState, action: Action): PlayerState {
     }
 
     case "next": {
-      if (action.manual && state.repeat === "one") {
-        return { ...state, position: 0 };
-      }
+      if (action.manual && state.repeat === "one") return restart(state);
       const next = step(state, 1);
       if (next === null) return { ...state, needsRadio: state.autoplay };
       return arrive(state, next);
     }
 
     case "previous": {
-      if (state.position > 3) return { ...state, position: 0 };
+      if (state.position > 3) return restart(state);
       const previous = step(state, -1);
-      if (previous === null) return { ...state, position: 0 };
+      if (previous === null) return restart(state);
       return arrive(state, previous);
     }
 
@@ -443,6 +455,11 @@ export function reducer(state: PlayerState, action: Action): PlayerState {
 export function peekNext(state: PlayerState): Track | null {
   const position = step(state, 1);
   return position === null ? null : (state.queue[state.order[position]] ?? null);
+}
+
+/** Whether an element's report is about a track that is no longer the one playing. */
+function isStale(state: PlayerState, from: LoadedTrack | undefined): boolean {
+  return from !== undefined && (from.trackId !== currentTrack(state)?.id || from.playToken !== state.playToken);
 }
 
 /** Whether `position` points at something still to come (not the playing track). */

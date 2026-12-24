@@ -12,6 +12,7 @@ import {
 import type { PlayerState, Track } from "../types";
 import { isDesktop } from "../lib/auth";
 import {
+  invalidateStream,
   localStreamUrl,
   prefetchStream,
   rateTrack,
@@ -29,6 +30,7 @@ import {
 } from "./playerReducer";
 import { useSleepTimer } from "./useSleepTimer";
 import { crossfadeDurationMs, crossfadeGains, shouldStartCrossfade } from "../lib/crossfade";
+import { MAX_FAILED_IN_A_ROW, playbackCause, type PlaybackCause } from "../lib/playbackError";
 import type { SleepTimer } from "../lib/sleepTimer";
 import { useI18n } from "../lib/i18n";
 
@@ -44,10 +46,13 @@ import { useI18n } from "../lib/i18n";
  * * **Simulated** (browser preview, or yt-dlp missing): the tick timer advances
  *   the playhead so the UI can still be driven and reviewed.
  *
- * Which one is active is surfaced as `engine`, so the UI never has to guess.
+ * Which one is active is surfaced as `engine`, so the UI never has to guess. Real
+ * audio adds two states in which nothing sounds and the playhead stands still:
+ * `loading` while the stream is being resolved, and `failed` when it could not be
+ * (pressing play tries again).
  */
 
-export type PlaybackEngine = "sim" | "audio";
+export type PlaybackEngine = "sim" | "loading" | "audio" | "failed";
 
 const STORAGE_KEY = "ytm-desktop:preferences";
 
@@ -125,8 +130,10 @@ export type PlayerApi = {
   state: PlayerState;
   current: Track | null;
   upNext: Track[];
-  /** Whether sound is real (`audio`) or the transport is running simulated. */
+  /** Whether sound is real (`audio`), on its way, failed, or simulated. */
   engine: PlaybackEngine;
+  /** The user pressed play and the sound has not started yet. */
+  buffering: boolean;
   /** `null` while unknown; `false` when real audio is impossible (no yt-dlp). */
   resolverAvailable: boolean | null;
   play: (queue: Track[], startIndex?: number) => void;
@@ -176,6 +183,9 @@ const PlayerContext = createContext<PlayerApi | null>(null);
 /** Tick resolution: fine enough for a smooth scrubber, coarse enough to stay cheap. */
 const TICK_MS = 250;
 
+/** Seconds a stream has to play before it counts as working. */
+const PROVEN_SECONDS = 5;
+
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const initialPreferences = useRef<Preferences | null>(null);
@@ -197,6 +207,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Latest state, readable from audio callbacks without re-subscribing.
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Bumped to load the current track again after it failed.
+  const [attempt, setAttempt] = useState(0);
+  // Whether the loaded track is the one that failed (cleared as soon as a load starts).
+  const failed = useRef(false);
+  // Tracks that failed one after the other, so a dead network does not run through the queue.
+  const failedInARow = useRef(0);
 
   // Ask once whether real audio is even possible on this machine, so the UI can
   // say *why* the transport is simulated instead of just showing a badge.
@@ -225,6 +242,57 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const next = nextIndex === undefined ? undefined : state.queue[nextIndex];
     if (next && next.id !== currentId) void prefetchStream(next.id).catch(() => {});
   }, [currentId, state.cursor, state.order, state.queue]);
+
+  const flash = useCallback((message: string, tone: "info" | "warn" = "warn") => {
+    setNotice(message);
+    setNoticeTone(tone);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 5000);
+  }, []);
+
+  /**
+   * The current track has no playable audio. Without a resolver the transport is
+   * simulated (the banner explains it). With one, the user is told why, and the
+   * queue moves on instead of "playing" silence for the length of the track.
+   */
+  const onUnplayable = useCallback(
+    async (track: Track, cause: PlaybackCause, isStale: () => boolean) => {
+      const status = await resolverStatus().catch(() => null);
+      if (isStale()) return;
+      if (status && !status.available) {
+        setResolverAvailable(false);
+        setEngine("sim");
+        return;
+      }
+      if (!stateRef.current.isPlaying) {
+        failed.current = true;
+        setEngine("failed"); // e.g. a session restored offline: quiet until play is pressed
+        return;
+      }
+
+      failedInARow.current += 1;
+      const reason = "key" in cause ? t(cause.key) : cause.text;
+      const latest = stateRef.current;
+      const next = peekNext(latest);
+      if (failedInARow.current < MAX_FAILED_IN_A_ROW && next && next.id !== track.id) {
+        flash(t("player.failedSkipped", { title: track.title, cause: reason }));
+        dispatch({ type: "next", manual: false });
+        return;
+      }
+      flash(
+        failedInARow.current >= MAX_FAILED_IN_A_ROW
+          ? t("player.failedInARow", { count: failedInARow.current, cause: reason })
+          : t("player.failed", { title: track.title, cause: reason }),
+      );
+      failedInARow.current = 0;
+      failed.current = true;
+      setEngine("failed");
+      dispatch({ type: "pause" });
+    },
+    [flash, t],
+  );
+  const onUnplayableRef = useRef(onUnplayable);
+  onUnplayableRef.current = onUnplayable;
 
   /** Stops an overlap that is no longer wanted and puts both elements back. */
   const abortCrossfade = useCallback(() => {
@@ -314,6 +382,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (!useRealAudio || !currentId) return;
 
     let cancelled = false;
+    failed.current = false;
     // The preloaded element for this very track is taken over as-is (already
     // buffered, possibly already playing mid-crossfade); any other is stale.
     const slot = nextSlot.current;
@@ -336,19 +405,43 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const audio = adopted ?? new Audio();
     audio.preload = "auto";
     audioRef.current = audio;
-    if (!adopted) setEngine("sim");
+    if (!adopted) setEngine("loading");
+    const track = stateRef.current.queue[stateRef.current.order[stateRef.current.cursor]];
+
+    const from = { trackId: currentId, playToken: stateRef.current.playToken };
+    let usedLocal = false;
+    let retried = false;
+    // Where the playhead was when this stream loaded, until it proves it can play.
+    let unprovenFrom: number | null = null;
 
     const onTime = () => {
-      dispatch({ type: "sync", position: audio.currentTime });
+      dispatch({ type: "sync", position: audio.currentTime, from });
       maybeCrossfade(audio);
+      // Loading is not enough: a stream may die right after. Once it has played for
+      // a while the failure counts start over, so a later drop gets its own retry.
+      if (unprovenFrom !== null && audio.currentTime - unprovenFrom >= PROVEN_SECONDS) {
+        unprovenFrom = null;
+        retried = false;
+        failedInARow.current = 0;
+      }
     };
     const onMeta = () => {
-      dispatch({ type: "duration", duration: audio.duration });
+      dispatch({ type: "duration", duration: audio.duration, from });
       // Metadata loaded: the element can actually play, so claim real audio.
+      unprovenFrom = audio.currentTime;
       setEngine("audio");
     };
-    let usedLocal = false;
-    let triedRemote = false;
+
+    const giveUp = (cause: PlaybackCause) => {
+      if (!cancelled) void onUnplayableRef.current(track, cause, () => cancelled);
+    };
+    /** A rejected `play()`. Load failures arrive as `error` events, handled below. */
+    const onPlayRejected = (cause: unknown) => {
+      // The webview wants a click first: show it paused rather than running silent.
+      if (!cancelled && cause instanceof DOMException && cause.name === "NotAllowedError") {
+        dispatch({ type: "pause" });
+      }
+    };
 
     /** Loads a stream, preferring the downloaded file. */
     const start = async (allowLocal: boolean) => {
@@ -364,26 +457,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.playbackRate = stateRef.current.rate;
       audio.src = info.local ? localStreamUrl(info.url) : info.url;
       audio.load();
-      if (stateRef.current.isPlaying) {
-        // A rejected `play()` means no real sound: degrade to the simulation.
-        await audio.play().catch(() => {
-          if (!cancelled) setEngine("sim");
-        });
-      }
+      // A restored session, a seek made while loading or a retry mid-track: start there.
+      if (stateRef.current.position > 0) audio.currentTime = stateRef.current.position;
+      if (stateRef.current.isPlaying) void audio.play().catch(onPlayRejected);
     };
 
     const onError = () => {
       if (cancelled) return;
-      // A downloaded file that will not play (e.g. the asset scope) falls back
-      // to the network once, then to the simulated transport.
-      if (usedLocal && !triedRemote) {
-        triedRemote = true;
-        void start(false).catch(() => {
-          if (!cancelled) setEngine("sim");
-        });
+      if (retried) {
+        giveUp({ key: "player.causeStream" });
         return;
       }
-      setEngine("sim");
+      // One more try with a fresh network stream: a downloaded file may be broken,
+      // and a remote url dies when it expires (a long pause, the laptop asleep).
+      retried = true;
+      setEngine("loading");
+      const forget = usedLocal ? Promise.resolve() : invalidateStream(currentId).catch(() => {});
+      void forget
+        .then(() => (cancelled ? undefined : start(false)))
+        .catch((cause) => giveUp(playbackCause(cause)));
     };
     const onEnded = () => {
       const latest = stateRef.current;
@@ -404,18 +496,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.muted = stateRef.current.muted;
       audio.defaultPlaybackRate = stateRef.current.rate;
       audio.playbackRate = stateRef.current.rate;
-      if (stateRef.current.isPlaying && audio.paused) {
-        void audio.play().catch(() => {
-          if (!cancelled) setEngine("sim");
-        });
-      }
+      if (stateRef.current.isPlaying && audio.paused) void audio.play().catch(onPlayRejected);
       if (audio.readyState >= 1) onMeta(); // the duration is already known
     } else {
-      void start(true).catch(() => {
-        // No real stream available (yt-dlp missing, offline): the simulated
-        // transport takes over instead of leaving the user with a dead player.
-        if (!cancelled) setEngine("sim");
-      });
+      void start(true).catch((cause) => giveUp(playbackCause(cause)));
     }
 
     return () => {
@@ -429,7 +513,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.removeEventListener("ended", onEnded);
       audioRef.current = null;
     };
-  }, [currentId, state.playToken, useRealAudio, abortCrossfade, maybeCrossfade]);
+  }, [currentId, state.playToken, attempt, useRealAudio, abortCrossfade, maybeCrossfade]);
+
+  // Pressing play on a track that failed loads it again.
+  useEffect(() => {
+    if (failed.current && state.isPlaying) setAttempt((value) => value + 1);
+  }, [state.isPlaying]);
+
+  // "Previous" past the intro and "next" under repeat one go back to the start of
+  // the same track. No reload happens, so the element has to be rewound here.
+  useEffect(() => {
+    if (state.restarts === 0) return;
+    abortCrossfade();
+    if (audioRef.current) audioRef.current.currentTime = 0;
+  }, [state.restarts, abortCrossfade]);
 
   // Buffer the next track on its own element, so the change has no resolve gap.
   const upcomingId = peekNext(state)?.id ?? null;
@@ -485,9 +582,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     audio.playbackRate = state.rate;
   }, [state.rate, engine]);
 
-  // Simulated tick — only while no real audio is driving the playhead.
+  // Simulated tick, only when there is no real audio to wait for.
   useEffect(() => {
-    if (!state.isPlaying || engine === "audio") return;
+    if (!state.isPlaying || engine !== "sim") return;
     const timer = window.setInterval(() => {
       dispatch({ type: "tick", delta: (TICK_MS / 1000) * stateRef.current.rate });
     }, TICK_MS);
@@ -553,13 +650,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     dispatch({ type: "seek", position: seconds });
   }, [abortCrossfade]);
-
-  const flash = useCallback((message: string, tone: "info" | "warn" = "warn") => {
-    setNotice(message);
-    setNoticeTone(tone);
-    window.clearTimeout(noticeTimer.current);
-    noticeTimer.current = window.setTimeout(() => setNotice(null), 5000);
-  }, []);
 
   useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
 
@@ -755,6 +845,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       current,
       upNext,
       engine,
+      buffering: engine === "loading" && state.isPlaying,
       resolverAvailable,
       play,
       toggle: () => dispatch({ type: "toggle" }),

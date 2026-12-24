@@ -102,23 +102,47 @@ describe("playback reducer", () => {
   it("restarts the track on previous when past the intro", () => {
     let state = playing();
     state = reducer(state, { type: "tick", delta: 10 });
+    const { playToken, restarts } = state;
     state = reducer(state, { type: "previous" });
     expect(state.position).toBe(0);
     expect(currentTrack(state)?.id).toBe("a");
+    // The element rewinds; it is not resolved and loaded again.
+    expect(state.restarts).toBe(restarts + 1);
+    expect(state.playToken).toBe(playToken);
+  });
+
+  it("ignores a late report from the element of the previous track", () => {
+    const from = { trackId: "a", playToken: playing().playToken };
+    const state = reducer(playing(), { type: "next", manual: true });
+    expect(currentTrack(state)?.id).toBe("b");
+    expect(reducer(state, { type: "sync", position: 95, from })).toBe(state);
+    expect(reducer(state, { type: "duration", duration: 95, from })).toBe(state);
+    expect(reducer(state, { type: "sync", position: 2, from: { ...from, trackId: "b" } }).position).toBe(2);
+  });
+
+  it("restarts the first track on previous, since there is nothing before it", () => {
+    const before = playing();
+    const state = reducer(before, { type: "previous" });
+    expect(currentTrack(state)?.id).toBe("a");
+    expect(state.restarts).toBe(before.restarts + 1);
   });
 
   it("steps back to the previous track early in the song", () => {
     let state = playing(createInitialState(prefs()), 2);
+    const { restarts } = state;
     state = reducer(state, { type: "previous" });
     expect(currentTrack(state)?.id).toBe("b");
+    expect(state.restarts).toBe(restarts);
   });
 
   it("repeats the current track on a manual next under repeat one", () => {
     let state = playing(createInitialState(prefs({ repeat: "one" })));
     state = reducer(state, { type: "tick", delta: 5 });
+    const { restarts } = state;
     state = reducer(state, { type: "next", manual: true });
     expect(currentTrack(state)?.id).toBe("a");
     expect(state.position).toBe(0);
+    expect(state.restarts).toBe(restarts + 1);
   });
 
   it("restarts the element when a one-track queue ends under repeat all", () => {

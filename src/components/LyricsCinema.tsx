@@ -19,7 +19,7 @@ import { useI18n } from "../lib/i18n";
  * shown as plain text with no highlighted line.
  */
 export function LyricsCinema({ onClose }: { onClose: () => void }) {
-  const { state, toggle, next, previous, seek } = usePlayer();
+  const { state, buffering, toggle, next, previous, seek } = usePlayer();
   const { current, lyrics, error, activeIndex } = useLyrics();
   const { t } = useI18n();
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -151,7 +151,11 @@ export function LyricsCinema({ onClose }: { onClose: () => void }) {
           onClick={toggle}
           disabled={!current}
           aria-label={state.isPlaying ? t("player.pause") : t("player.play")}
-          className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-canvas transition hover:scale-105 disabled:opacity-40"
+          aria-busy={buffering || undefined}
+          className={cn(
+            "grid size-10 shrink-0 place-items-center rounded-full bg-white text-canvas transition hover:scale-105 disabled:opacity-40",
+            buffering && "buffering",
+          )}
         >
           {state.isPlaying ? <Pause className="size-5 fill-current" /> : <Play className="size-5 translate-x-px fill-current" />}
         </button>

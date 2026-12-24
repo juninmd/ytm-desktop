@@ -11,6 +11,7 @@
 // account. It is not a substitute for the Rust tests; it is the frontend half.
 import { chromium } from "playwright";
 import { mkdir } from "node:fs/promises";
+import { runPlayback } from "./e2e-playback.mjs";
 
 const base = process.env.E2E_BASE ?? "http://localhost:4173";
 const out = process.env.E2E_OUT ?? "docs/screenshots";
@@ -602,6 +603,9 @@ await page.keyboard.press("/");
 await page.waitForTimeout(350);
 check("the / key opens the collapsed search", (await searchWidth()) > 200);
 await page.setViewportSize({ width: 1440, height: 900 });
+
+// 12. Real audio: what the bar shows has to match what the element plays.
+await runPlayback(browser, base, check);
 
 await browser.close();
 
