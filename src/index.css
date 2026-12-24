@@ -498,6 +498,11 @@ input[type="range"].slider:focus-visible::-webkit-slider-thumb {
   max-width: min(448px, calc(100vw - 48px));
 }
 
+/* Two columns of labels with their keys beside them. */
+.sn-dialog.app-dialog.app-dialog--wide {
+  max-width: min(768px, calc(100vw - 48px));
+}
+
 /* Cover art keeps the app's corner radii. */
 .sn-artwork.app-cover {
   border-radius: 6px;

@@ -16,7 +16,7 @@ type Props = {
  * trapped by the browser, Escape cancels, and the backdrop click closes.
  *
  * Sonido owns Escape; the app's extra dismiss keys (the sheet closes on `?`)
- * stay here. Pass `app-dialog--sm` in `className` for the narrow variant.
+ * stay here. Pass `app-dialog--sm` or `app-dialog--wide` in `className` for another width.
  */
 export function Modal({ title, onClose, closeKeys = [], className, children }: Props) {
   useEffect(() => {
