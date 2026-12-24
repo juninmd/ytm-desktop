@@ -268,7 +268,7 @@ fn remember(info: &StreamInfo) {
 
 /// The line of yt-dlp's stderr that says what went wrong. It may be followed by
 /// advice (region blocks end in "You might want to use a VPN…").
-fn failure_line(stderr: &str) -> &str {
+pub(crate) fn failure_line(stderr: &str) -> &str {
     let lines = || stderr.lines().filter(|line| !line.trim().is_empty());
     lines()
         .rfind(|line| line.starts_with("ERROR:"))

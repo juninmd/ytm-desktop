@@ -6,10 +6,12 @@
 //! (`downloads/<videoId>.<ext>`), and recorded in a small `index.json` so the
 //! library and the player can find it.
 //!
-//! Two invariants matter here:
+//! Three invariants matter here:
 //!
 //! * **One writer.** The index is read-modify-written under a process lock and
 //!   replaced atomically, so two downloads cannot lose each other's entries.
+//! * **One yt-dlp per track.** Two of them would write to the same file, so a
+//!   second request waits for the first and takes its result.
 //! * **Confined paths.** `index.json` is a user-writable file, so every path it
 //!   yields is re-checked to be inside `downloads/` before it is played or
 //!   deleted.
@@ -23,6 +25,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::process::{command, run_with_timeout};
+use crate::single_flight::SingleFlight;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
@@ -106,9 +109,12 @@ fn save_index(app: &AppHandle, entries: &[DownloadEntry]) -> Result<(), String> 
 /// A path from the index, but only when it really lives in `downloads/`.
 /// `index.json` is user-writable, so it must not be able to name any other file.
 fn confined_file(app: &AppHandle, entry: &DownloadEntry) -> Option<PathBuf> {
-    let dir = downloads_dir(app).ok()?.canonicalize().ok()?;
+    confined_to(&downloads_dir(app).ok()?, entry)
+}
+
+fn confined_to(dir: &Path, entry: &DownloadEntry) -> Option<PathBuf> {
     let path = PathBuf::from(&entry.file).canonicalize().ok()?;
-    path.starts_with(&dir).then_some(path)
+    (path.starts_with(dir.canonicalize().ok()?) && path.is_file()).then_some(path)
 }
 
 /// Enough of an id check to reject anything that is not a real video id before
@@ -121,30 +127,36 @@ fn valid_id(id: &str) -> bool {
 pub(crate) fn local_file(app: &AppHandle, track_id: &str) -> Option<PathBuf> {
     let index = load_index(app);
     let entry = index.iter().find(|entry| entry.id == track_id)?;
-    let path = confined_file(app, entry)?;
-    path.is_file().then_some(path)
+    confined_file(app, entry)
 }
 
-/// Downloads a track's audio, or returns the existing download.
-#[tauri::command(async)]
-pub fn music_download(app: AppHandle, track: DownloadRequest) -> Result<DownloadEntry, String> {
-    if !valid_id(&track.id) {
-        return Err("Identificador de faixa inválido.".to_string());
-    }
+/// Files of one track in `dir`. The stem of a stray `<id>.m4a.part` is
+/// `<id>.m4a`, so it is not one of them.
+fn audio_files(dir: &Path, id: &str) -> Result<Vec<PathBuf>, String> {
+    Ok(std::fs::read_dir(dir)
+        .map_err(|error| format!("Não li {dir:?}: {error}"))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.file_stem().and_then(|stem| stem.to_str()) == Some(id))
+        .collect())
+}
 
-    if let Some(entry) = load_index(&app).into_iter().find(|entry| {
-        entry.id == track.id && confined_file(&app, entry).is_some_and(|path| path.is_file())
-    }) {
-        return Ok(entry);
+/// Best effort: a file that cannot be removed must not stop a download.
+fn remove_audio(dir: &Path, id: &str) {
+    for path in audio_files(dir, id).unwrap_or_default() {
+        let _ = std::fs::remove_file(path);
     }
+}
 
-    let binary = crate::stream::yt_dlp().ok_or_else(|| {
-        "yt-dlp não encontrado; não consigo baixar para ouvir offline.".to_string()
-    })?;
-    let dir = ensure_downloads_dir(&app)?;
+/// Runs yt-dlp for a track that is not in the index and returns its audio file.
+fn fetch_audio(binary: &Path, dir: &Path, id: &str) -> Result<PathBuf, String> {
+    // The app may have been closed halfway through this download. YouTube does not
+    // always offer the same format, and between a cut `<id>.webm` and a whole
+    // `<id>.m4a` nothing would say which one is the track.
+    remove_audio(dir, id);
 
     let output = run_with_timeout(
-        command(&binary).current_dir(&dir).args([
+        command(binary).current_dir(dir).args([
             "--ignore-config",
             "--no-playlist",
             "--no-progress",
@@ -154,25 +166,49 @@ pub fn music_download(app: AppHandle, track: DownloadRequest) -> Result<Download
             "bestaudio[ext=m4a]/bestaudio/best",
             "-o",
             "%(id)s.%(ext)s",
-            &format!("https://music.youtube.com/watch?v={}", track.id),
+            &format!("https://music.youtube.com/watch?v={id}"),
         ]),
         Duration::from_secs(600),
     )
     .map_err(|error| format!("Falha ao executar yt-dlp: {error}"))?;
 
     if !output.status.success() {
+        remove_audio(dir, id);
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let detail = stderr.lines().last().unwrap_or("erro desconhecido");
+        let detail = crate::stream::failure_line(&stderr);
         return Err(format!("O download falhou: {detail}"));
     }
 
-    // Match on the file stem so a stray `<id>.m4a.part` can never be chosen.
-    let file = std::fs::read_dir(&dir)
-        .map_err(|error| format!("Não li {dir:?}: {error}"))?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.file_stem().and_then(|stem| stem.to_str()) == Some(track.id.as_str()))
-        .ok_or_else(|| "O yt-dlp não produziu um arquivo de áudio.".to_string())?;
+    audio_files(dir, id)?
+        .pop()
+        .ok_or_else(|| "O yt-dlp não produziu um arquivo de áudio.".to_string())
+}
+
+/// Downloads a track's audio, or returns the existing download.
+#[tauri::command(async)]
+pub fn music_download(app: AppHandle, track: DownloadRequest) -> Result<DownloadEntry, String> {
+    if !valid_id(&track.id) {
+        return Err("Identificador de faixa inválido.".to_string());
+    }
+
+    // "Download collection" and the button of one of its tracks may ask for the
+    // same track: the second waits here and then finds the entry of the first.
+    static RUNS: SingleFlight = SingleFlight::new();
+    let _turn = RUNS.enter(&track.id);
+
+    if let Some(entry) = load_index(&app)
+        .into_iter()
+        .find(|entry| entry.id == track.id && confined_file(&app, entry).is_some())
+    {
+        return Ok(entry);
+    }
+
+    let binary = crate::stream::yt_dlp().ok_or_else(|| {
+        "yt-dlp não encontrado; não consigo baixar para ouvir offline.".to_string()
+    })?;
+    let dir = ensure_downloads_dir(&app)?;
+
+    let file = fetch_audio(&binary, &dir, &track.id)?;
 
     let entry = DownloadEntry {
         id: track.id,
@@ -203,7 +239,7 @@ pub fn music_downloads(app: AppHandle) -> Vec<DownloadEntry> {
     };
     let mut index = load_index(&app);
     let before = index.len();
-    index.retain(|entry| Path::new(&entry.file).is_file());
+    index.retain(|entry| confined_file(&app, entry).is_some());
     if index.len() != before {
         let _ = save_index(&app, &index);
     }
@@ -293,5 +329,85 @@ mod tests {
         ] {
             assert!(!valid_id(bad), "should reject {bad:?}");
         }
+    }
+
+    /// An empty directory of its own, removed at the end of the test.
+    struct Dir(PathBuf);
+
+    impl Dir {
+        fn new(name: &str) -> Self {
+            let path =
+                std::env::temp_dir().join(format!("ytm-downloads-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+
+        fn write(&self, name: &str, content: &str) -> PathBuf {
+            let path = self.0.join(name);
+            std::fs::write(&path, content).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_partial_file_is_never_taken_for_the_download() {
+        let dir = Dir::new("partial");
+        dir.write("uSFXOBaqiR8.m4a.part", "cut");
+        assert!(audio_files(&dir.0, "uSFXOBaqiR8").unwrap().is_empty());
+        let whole = dir.write("uSFXOBaqiR8.m4a", "whole");
+        assert_eq!(audio_files(&dir.0, "uSFXOBaqiR8").unwrap(), [whole]);
+    }
+
+    #[test]
+    fn the_index_cannot_name_a_file_outside_the_downloads() {
+        let dir = Dir::new("inside");
+        let other = Dir::new("outside");
+        let mut item = entry("a", 1);
+        item.file = dir.write("a.m4a", "x").to_string_lossy().into_owned();
+        assert!(confined_to(&dir.0, &item).is_some());
+        item.file = other.write("a.m4a", "x").to_string_lossy().into_owned();
+        assert!(confined_to(&dir.0, &item).is_none());
+        item.file = dir.0.to_string_lossy().into_owned();
+        assert!(confined_to(&dir.0, &item).is_none(), "a folder is no file");
+    }
+
+    /// A stand-in for yt-dlp that runs `script` in the downloads directory.
+    #[cfg(unix)]
+    fn fake_yt_dlp(dir: &Dir, script: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let binary = dir.write("yt-dlp", &format!("#!/bin/sh\n{script}\n"));
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        binary
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_cut_file_from_before_is_not_taken_for_the_track() {
+        let (tools, dir) = (Dir::new("cut-tools"), Dir::new("cut"));
+        let binary = fake_yt_dlp(&tools, "printf whole > uSFXOBaqiR8.m4a");
+        dir.write("uSFXOBaqiR8.webm", "cut");
+        let file = fetch_audio(&binary, &dir.0, "uSFXOBaqiR8").unwrap();
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "whole");
+        assert_eq!(audio_files(&dir.0, "uSFXOBaqiR8").unwrap().len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_download_leaves_nothing_and_says_why() {
+        let (tools, dir) = (Dir::new("fail-tools"), Dir::new("fail"));
+        let binary = fake_yt_dlp(
+            &tools,
+            "printf cut > uSFXOBaqiR8.m4a; echo 'ERROR: not available' >&2; echo 'Try a VPN' >&2; exit 1",
+        );
+        let error = fetch_audio(&binary, &dir.0, "uSFXOBaqiR8").unwrap_err();
+        assert_eq!(error, "O download falhou: ERROR: not available");
+        assert!(audio_files(&dir.0, "uSFXOBaqiR8").unwrap().is_empty());
     }
 }
