@@ -16,11 +16,11 @@ import {
   X,
 } from "lucide-react";
 import { Cover } from "./Cover";
+import { SeekBar } from "./SeekBar";
 import { IconButton } from "./ui/IconButton";
 import { Slider } from "./ui/Slider";
 import { usePlayer } from "../hooks/usePlayer";
 import { cn } from "../lib/cn";
-import { formatTime } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 
 type Props = {
@@ -52,7 +52,6 @@ export function MiniPlayer({
     toggle,
     next,
     previous,
-    seek,
     setVolume,
     toggleMute,
     isLiked,
@@ -118,20 +117,7 @@ export function MiniPlayer({
             )}
           >
             <div className="flex items-center gap-2">
-              <span className="w-9 text-right text-[11px] text-subtle tabular-nums">
-                {formatTime(state.position)}
-              </span>
-              <Slider
-                label={t("player.position")}
-                valueText={`${formatTime(state.position)} / ${formatTime(current?.duration ?? 0)}`}
-                value={state.position}
-                max={current && current.duration > 0 ? current.duration : 1}
-                onChange={seek}
-                disabled={!current}
-              />
-              <span className="w-9 text-[11px] text-subtle tabular-nums">
-                {formatTime(current?.duration ?? 0)}
-              </span>
+              <SeekBar timeClassName="w-9 text-[11px]" />
             </div>
 
             <div className="flex items-center gap-1">

@@ -38,10 +38,10 @@ export function useShortcuts(handlers: Handlers) {
           api.toggle();
           break;
         case "seek-back":
-          api.seek(api.state.position - 5);
+          api.seek(api.getPosition() - 5);
           break;
         case "seek-forward":
-          api.seek(api.state.position + 5);
+          api.seek(api.getPosition() + 5);
           break;
         case "next":
           api.next();

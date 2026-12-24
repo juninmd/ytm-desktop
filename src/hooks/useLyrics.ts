@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchLyrics, type Lyrics } from "../lib/music";
-import { usePlayer } from "./usePlayer";
+import { usePlayer, usePlayhead } from "./usePlayer";
 
 /** Shared by the side panel and the cinema view, so a track is fetched once. */
 const cache = new Map<string, Lyrics>();
@@ -23,7 +23,8 @@ export function activeLineIndex(lyrics: Lyrics | null, position: number): number
  * flash the previous song's lines.
  */
 export function useLyrics() {
-  const { current, state } = usePlayer();
+  const { current } = usePlayer();
+  const position = usePlayhead();
   const [loaded, setLoaded] = useState<{ id: string; lyrics: Lyrics } | null>(null);
   const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
 
@@ -80,7 +81,7 @@ export function useLyrics() {
 
   const lyrics = loaded && query && loaded.id === query.id ? loaded.lyrics : null;
   const error = failed && query && failed.id === query.id ? failed.message : null;
-  const activeIndex = useMemo(() => activeLineIndex(lyrics, state.position), [lyrics, state.position]);
+  const activeIndex = useMemo(() => activeLineIndex(lyrics, position), [lyrics, position]);
 
   return { current, lyrics, error, activeIndex };
 }

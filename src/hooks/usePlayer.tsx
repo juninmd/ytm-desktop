@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { PlayerState, Track } from "../types";
+import type { Track } from "../types";
 import { isDesktop } from "../lib/auth";
 import {
   invalidateStream,
@@ -26,7 +26,9 @@ import {
   peekNext,
   reducer,
   snapshotSession,
+  steadyState,
   type Preferences,
+  type SteadyState,
 } from "./playerReducer";
 import { useSleepTimer } from "./useSleepTimer";
 import { crossfadeDurationMs, crossfadeGains, shouldStartCrossfade } from "../lib/crossfade";
@@ -127,7 +129,10 @@ function writePreferences(preferences: Preferences): void {
 }
 
 export type PlayerApi = {
-  state: PlayerState;
+  /** Everything but the playhead, which has its own subscription: see `usePlayhead`. */
+  state: SteadyState;
+  /** The playhead right now, in seconds, without subscribing to it. */
+  getPosition: () => number;
   current: Track | null;
   upNext: Track[];
   /** Whether sound is real (`audio`), on its way, failed, or simulated. */
@@ -180,6 +185,9 @@ export type PlayerApi = {
 
 const PlayerContext = createContext<PlayerApi | null>(null);
 
+/** Apart from the api: it changes ~4 times a second while playing, and few components show it. */
+const PlayheadContext = createContext(0);
+
 /** Tick resolution: fine enough for a smooth scrubber, coarse enough to stay cheap. */
 const TICK_MS = 250;
 
@@ -207,6 +215,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // Latest state, readable from audio callbacks without re-subscribing.
   const stateRef = useRef(state);
   stateRef.current = state;
+  const steadyRef = useRef<SteadyState | null>(null);
+  const steady = steadyState(state, steadyRef.current);
+  steadyRef.current = steady;
 
   // Bumped to load the current track again after it failed.
   const [attempt, setAttempt] = useState(0);
@@ -836,16 +847,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   }, [current, state.position, state.rate]);
 
   const api = useMemo<PlayerApi>(() => {
-    const upNext = state.order
-      .slice(state.cursor + 1)
-      .flatMap((index) => (state.queue[index] ? [state.queue[index]] : []));
+    const upNext = steady.order
+      .slice(steady.cursor + 1)
+      .flatMap((index) => (steady.queue[index] ? [steady.queue[index]] : []));
+    const liked = new Set(steady.liked);
 
     return {
-      state,
+      state: steady,
+      getPosition: () => stateRef.current.position,
       current,
       upNext,
       engine,
-      buffering: engine === "loading" && state.isPlaying,
+      buffering: engine === "loading" && steady.isPlaying,
       resolverAvailable,
       play,
       toggle: () => dispatch({ type: "toggle" }),
@@ -875,11 +888,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       noticeTone,
       dismissNotice,
       notify: flash,
-      isLiked: (id) => state.liked.includes(id),
-      isCurrent: (id) => (state.queue[state.order[state.cursor]]?.id ?? null) === id,
+      isLiked: (id) => liked.has(id),
+      isCurrent: (id) => current?.id === id,
     };
   }, [
-    state,
+    steady,
     current,
     engine,
     resolverAvailable,
@@ -906,11 +919,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     flash,
   ]);
 
-  return <PlayerContext.Provider value={api}>{children}</PlayerContext.Provider>;
+  return (
+    <PlayerContext.Provider value={api}>
+      <PlayheadContext.Provider value={state.position}>{children}</PlayheadContext.Provider>
+    </PlayerContext.Provider>
+  );
 }
 
 export function usePlayer(): PlayerApi {
   const value = useContext(PlayerContext);
   if (!value) throw new Error("usePlayer must be used inside <PlayerProvider>");
   return value;
+}
+
+/**
+ * The playhead in seconds. Whoever calls this redraws ~4 times a second while a
+ * track plays, so keep it in the smallest component that shows the time.
+ */
+export function usePlayhead(): number {
+  return useContext(PlayheadContext);
 }

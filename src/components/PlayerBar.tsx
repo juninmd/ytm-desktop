@@ -18,11 +18,11 @@ import { useNavigation } from "../hooks/useNavigation";
 import { Cover } from "./Cover";
 import { PlaybackOptions } from "./PlaybackOptions";
 import { Badge, Button } from "@juninmd/sonido";
+import { SeekBar } from "./SeekBar";
 import { IconButton } from "./ui/IconButton";
 import { Slider } from "./ui/Slider";
 import { usePlayer, type PlaybackEngine } from "../hooks/usePlayer";
 import { cn } from "../lib/cn";
-import { formatTime } from "../lib/format";
 import { useI18n, type MessageKey } from "../lib/i18n";
 
 const ENGINE_LABEL: Record<PlaybackEngine, { label: MessageKey; title: MessageKey }> = {
@@ -48,7 +48,6 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
     toggle,
     next,
     previous,
-    seek,
     setVolume,
     toggleMute,
     toggleShuffle,
@@ -168,20 +167,7 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
         </div>
 
         <div className="flex w-full items-center gap-2">
-          <span className="w-10 text-right text-[11px] text-subtle tabular-nums">
-            {formatTime(state.position)}
-          </span>
-          <Slider
-            label={t("player.position")}
-            valueText={`${formatTime(state.position)} / ${formatTime(current?.duration ?? 0)}`}
-            value={state.position}
-            max={current && current.duration > 0 ? current.duration : 1}
-            onChange={seek}
-            disabled={!current}
-          />
-          <span className="w-10 text-[11px] text-subtle tabular-nums">
-            {formatTime(current?.duration ?? 0)}
-          </span>
+          <SeekBar timeClassName="w-10 text-[11px]" />
         </div>
       </div>
 
