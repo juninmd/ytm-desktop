@@ -7,22 +7,24 @@ import { useI18n } from "../lib/i18n";
 type Props = {
   query: string;
   onQueryChange: (value: string) => void;
-  onBack: () => void;
+  /** Absent when there is no page in that direction. */
+  onBack?: () => void;
+  onForward?: () => void;
   queueOpen: boolean;
   onToggleQueue: () => void;
   onOpenShortcuts: () => void;
   onOpenMini: () => void;
 };
 
-export function TopBar({ query, onQueryChange, onBack, queueOpen, onToggleQueue, onOpenShortcuts, onOpenMini }: Props) {
+export function TopBar({ query, onQueryChange, onBack, onForward, queueOpen, onToggleQueue, onOpenShortcuts, onOpenMini }: Props) {
   const { t } = useI18n();
   return (
     <header className="flex items-center gap-3 px-4 py-3">
       <div className="flex items-center gap-1">
-        <IconButton label={t("top.back")} onClick={onBack}>
+        <IconButton label={t("top.back")} hint="Alt ←" onClick={onBack} disabled={!onBack}>
           <ChevronLeft className="size-5" />
         </IconButton>
-        <IconButton label={t("top.forward")} disabled>
+        <IconButton label={t("top.forward")} hint="Alt →" onClick={onForward} disabled={!onForward}>
           <ChevronRight className="size-5" />
         </IconButton>
       </div>

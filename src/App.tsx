@@ -23,9 +23,10 @@ import { PlayerProvider, usePlayer } from "./hooks/usePlayer";
 import { useMiniMode } from "./hooks/useMiniMode";
 import { NavigationProvider } from "./hooks/useNavigation";
 import { useShortcuts } from "./hooks/useShortcuts";
+import { useViewHistory } from "./hooks/useViewHistory";
 import { I18nProvider, useI18n } from "./lib/i18n";
 import { fetchRadio } from "./lib/music";
-import type { Collection, Track, View } from "./types";
+import type { Collection, Track } from "./types";
 
 /** A placeholder for a collection the store has not indexed yet, keyed by id. */
 function STUB_COLLECTION(
@@ -85,9 +86,8 @@ function Workspace({
   const { getCollection, likedTrackIds } = useCatalog();
   const { t } = useI18n();
   const { syncLiked, notice, dismissNotice } = player;
-  const [view, setView] = useState<View>({ kind: "home" });
-  const [history, setHistory] = useState<View[]>([]);
-  const [query, setQuery] = useState("");
+  const pages = useViewHistory({ kind: "home" });
+  const { view, query, setQuery, open: navigate } = pages;
   const [queueOpen, setQueueOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -111,13 +111,10 @@ function Workspace({
     toggleLyrics,
     toggleHelp: () => setHelpOpen((open) => !open),
     toggleMini: () => void miniMode.toggle(),
+    // The strip shows no pages to go through.
+    goBack: () => !miniMode.mini && pages.back(),
+    goForward: () => !miniMode.mini && pages.forward(),
   });
-
-  const navigate = (next: View) => {
-    setHistory((stack) => [...stack, view]);
-    setView(next);
-    setQuery("");
-  };
 
   const openCollection = (collection: Collection) =>
     navigate(
@@ -127,13 +124,6 @@ function Workspace({
           ? { kind: "artist", id: collection.id }
           : { kind: "playlist", id: collection.id },
     );
-
-  const goBack = () => {
-    const previous = history[history.length - 1];
-    setHistory((stack) => stack.slice(0, -1));
-    setView(previous ?? { kind: "home" });
-    setQuery("");
-  };
 
   // Seed the local hearts from the account's liked songs once the library loads.
   useEffect(() => {
@@ -165,7 +155,9 @@ function Workspace({
 
   let content;
   if (query.trim().length > 0) {
-    content = <SearchView query={query} onOpen={openCollection} />;
+    content = (
+      <SearchView query={query} filter={pages.filter} onFilterChange={pages.setFilter} onOpen={openCollection} />
+    );
   } else if (view.kind === "library") {
     content = <LibraryView onOpen={openCollection} />;
   } else if (view.kind === "downloads") {
@@ -200,7 +192,7 @@ function Workspace({
 
   const navigation = {
     openAlbum: (id: string) => navigate({ kind: "album", id }),
-    searchFor: (text: string) => setQuery(text),
+    searchFor: pages.searchFor,
     showInfo: (track: Track) => setInfoTrack(track),
   };
 
@@ -214,7 +206,8 @@ function Workspace({
             <TopBar
               query={query}
               onQueryChange={setQuery}
-              onBack={goBack}
+              onBack={pages.canGoBack ? pages.back : undefined}
+              onForward={pages.canGoForward ? pages.forward : undefined}
               queueOpen={queueOpen}
               onToggleQueue={toggleQueue}
               onOpenShortcuts={() => setHelpOpen(true)}
@@ -228,7 +221,7 @@ function Workspace({
                 </p>
               </div>
             )}
-            <div className="scroll-area min-h-0 flex-1 overflow-y-auto">{content}</div>
+            <div ref={pages.scroller} className="scroll-area min-h-0 flex-1 overflow-y-auto">{content}</div>
           </main>
 
           {queueOpen && <QueuePanel onClose={() => setQueueOpen(false)} />}
