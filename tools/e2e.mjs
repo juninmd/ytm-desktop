@@ -253,6 +253,48 @@ await page.waitForSelector("text=Playlist da Conta");
 check("library renders the account collections", await invoked("music_library"));
 await shot("12-desktop-library");
 
+// 3b. The catalogue comes from the system's region until another one is chosen.
+const catalogueCalls = () =>
+  page.evaluate(() =>
+    window.__invokeCalls
+      .filter((call) => call.cmd === "set_region" || call.cmd === "music_home")
+      .map((call) => call.args?.region ?? call.cmd),
+  );
+check(
+  "the region is set before the first catalogue request",
+  JSON.stringify((await catalogueCalls()).slice(0, 2)) === JSON.stringify(["US", "music_home"]),
+);
+await page.getByLabel("Região do catálogo").selectOption("BR");
+await page.getByRole("button", { name: "Início", exact: true }).click();
+await page.waitForSelector("text=Playlist do Backend");
+check(
+  "choosing a region reloads Home from it",
+  JSON.stringify((await catalogueCalls()).slice(-2)) === JSON.stringify(["BR", "music_home"]),
+);
+check("the region is remembered", (await page.evaluate(() => localStorage.getItem("ytm-desktop:region"))) === "BR");
+// Pages already open follow it too: they are asked for again, and so are search results.
+const callsTo = (cmd) => page.evaluate((name) => window.__invokeCalls.filter((call) => call.cmd === name).length, cmd);
+const reloadsOn = async (region, cmd) => {
+  const before = await callsTo(cmd);
+  await page.getByLabel("Região do catálogo").selectOption(region);
+  await page
+    .waitForFunction(([name, from]) => window.__invokeCalls.filter((call) => call.cmd === name).length > from, [cmd, before], { timeout: 3000 })
+    .catch(() => {});
+  return (await callsTo(cmd)) > before;
+};
+await page.getByRole("button", { name: "Abrir Playlist da Conta" }).first().click();
+await page.waitForFunction(() => window.__invokeCalls.some((call) => call.cmd === "music_browse"));
+check("an open playlist is loaded again from the new region", await reloadsOn("PT", "music_browse"));
+await page.getByRole("button", { name: "Início", exact: true }).click();
+await page.getByRole("button", { name: "Abrir Artista do Backend" }).first().click();
+await page.waitForSelector("text=Faixa do Backend");
+check("so is an open artist", await reloadsOn("US", "music_browse"));
+await page.waitForSelector("text=Faixa do Backend");
+await page.getByRole("searchbox", { name: "Buscar no catálogo" }).fill("faixa");
+await page.waitForSelector("text=Segunda Faixa");
+check("and so are the search results", await reloadsOn("BR", "music_search"));
+await page.getByRole("searchbox", { name: "Buscar no catálogo" }).fill("");
+
 // 4. Search hits the backend and shows the returned track.
 await page.getByRole("searchbox", { name: "Buscar no catálogo" }).fill("faixa");
 await page.waitForSelector("text=Faixa do Backend");

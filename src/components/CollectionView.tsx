@@ -38,6 +38,7 @@ export function CollectionView({
     hasMore,
     loadMore,
     downloadMany,
+    region,
   } = useCatalog();
   const { state, toggleShuffle, isLiked, toggleLike, notify } = usePlayer();
   const { t } = useI18n();
@@ -48,6 +49,8 @@ export function CollectionView({
   const [attempt, setAttempt] = useState(0);
   /** Guards against re-fetching as the store's callbacks change identity. */
   const attempted = useRef<string | null>(null);
+  // Another region means another load.
+  const attemptKey = `${region}:${initial.id}`;
 
   // Home shelves only hand over a card; the track list is loaded on open.
   const stored = getCollection(initial.id);
@@ -56,8 +59,8 @@ export function CollectionView({
   const needsLoading = !stored || stored.trackIds.length === 0;
 
   useEffect(() => {
-    if (!needsLoading || attempted.current === initial.id) return;
-    attempted.current = initial.id;
+    if (!needsLoading || attempted.current === attemptKey) return;
+    attempted.current = attemptKey;
     let cancelled = false;
     setLoading(true);
     setFailed(false);
@@ -76,7 +79,7 @@ export function CollectionView({
     return () => {
       cancelled = true;
     };
-  }, [initial.id, needsLoading, ensureCollection, attempt]);
+  }, [initial.id, needsLoading, ensureCollection, attempt, attemptKey]);
 
   const retry = () => {
     attempted.current = null;

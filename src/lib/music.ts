@@ -198,6 +198,11 @@ export async function setDataLocale(locale: "pt" | "en"): Promise<void> {
   if (isDesktop()) await invoke("set_locale", { locale });
 }
 
+/** Tells the backend which market (`gl`) the catalogue comes from. */
+export async function setDataRegion(region: string): Promise<void> {
+  if (isDesktop()) await invoke("set_region", { region });
+}
+
 /** Whether the desktop backend can actually resolve real audio (yt-dlp). */
 export async function resolverStatus(): Promise<ResolverStatus> {
   if (isDesktop()) return invoke<ResolverStatus>("music_resolver_status");

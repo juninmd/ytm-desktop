@@ -30,6 +30,7 @@ pub fn run() {
             innertube::music_library,
             innertube::music_rate,
             innertube::set_locale,
+            innertube::set_region,
             lyrics::music_lyrics,
             stream::music_stream,
             stream::music_remote_stream,
