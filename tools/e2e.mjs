@@ -586,6 +586,51 @@ check(
   Boolean(session) && session.queue.length > 0,
 );
 
+// 9b. "Your sound". Nothing above made a sound (the stub has no resolver), so nothing was logged.
+await page.getByRole("button", { name: "Seu som", exact: true }).click();
+check(
+  "the simulated transport is not logged as listening",
+  (await page.locator("text=Ouça algumas músicas e volte aqui").count()) === 1 &&
+    (await page.evaluate(() => localStorage.getItem("ytm-desktop:listening"))) === null,
+);
+
+const listener = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" })).newPage();
+listener.on("pageerror", (error) => consoleErrors.push(String(error)));
+await listener.addInitScript(() => {
+  const track = (id, title, artist) => ({ id, title, artist, album: "", albumId: "", duration: 240, year: 0, plays: "" });
+  const [top, other] = [track("t1", "Mais Ouvida", "Artista Um"), track("t2", "Outra Faixa", "Artista Dois")];
+  const minutesAgo = (minutes) => Date.now() - minutes * 60_000;
+  localStorage.setItem(
+    "ytm-desktop:listening",
+    JSON.stringify([
+      { track: top, at: minutesAgo(26 * 60), seconds: 240 },
+      { track: other, at: minutesAgo(25 * 60), seconds: 240 },
+      { track: top, at: minutesAgo(24 * 60), seconds: 240 },
+    ]),
+  );
+});
+await listener.goto(base);
+await listener.getByRole("button", { name: "Explorar em modo demonstração" }).click();
+await listener.waitForSelector("text=Tocadas recentemente");
+check("Home offers the last tracks heard", (await listener.getByRole("button", { name: "Tocar Mais Ouvida" }).count()) === 1);
+await listener.getByRole("button", { name: "Seu som", exact: true }).click();
+check("the week adds up", (await listener.locator("text=12 min").count()) > 0);
+check(
+  "the ranking starts with the most played",
+  (await listener.locator("ol li").first().textContent()).includes("Mais Ouvida") &&
+    (await listener.locator("ol li").first().textContent()).includes("2 vezes"),
+);
+await listener.getByRole("button", { name: "Tocar as mais ouvidas" }).click();
+check("the most played become the queue", (await listener.locator("footer").last().textContent()).includes("Mais Ouvida"));
+await listener.getByRole("button", { name: "Apagar histórico" }).click();
+check("deleting asks first", (await listener.locator("text=Mais Ouvida").count()) > 1);
+await listener.getByRole("button", { name: "Apagar tudo? Clique de novo" }).click();
+await listener.waitForSelector("text=Ouça algumas músicas e volte aqui");
+check(
+  "and then the log is gone",
+  (await listener.evaluate(() => localStorage.getItem("ytm-desktop:listening"))) === null,
+);
+
 // 10. Switching the language changes the chrome.
 await page.selectOption("#locale", "en");
 await page.waitForSelector("text=Home");

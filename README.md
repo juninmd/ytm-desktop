@@ -57,6 +57,8 @@ revisada offline e sem credenciais.
 - Autoplay/rádio: ao fim da fila, o rádio da faixa a continua (configurável na fila).
 - Biblioteca pessoal (playlists, músicas curtidas, álbuns salvos) ao conectar o cookie do navegador.
 - Curtir faixa com escrita na conta (otimista, com rollback); apenas local sem a biblioteca conectada.
+- **Seu som**: quanto você ouviu em 7 ou 30 dias, o que mais tocou, em que horário, e o histórico
+  dia a dia. *Tocadas recentemente* aparece no início. Fica só neste computador.
 - Letras sincronizadas estilo karaokê via [LRCLIB](https://lrclib.net), com texto simples do YouTube
   Music como fallback.
 - Downloads offline com `yt-dlp`, tocados do disco pelo protocolo `asset`.
@@ -96,6 +98,7 @@ revisada offline e sem credenciais.
 | Letras | **Real**, sincronizadas via LRCLIB (linha atual destacada, clique para buscar); sem tempo, usa o texto oficial do YouTube Music. Abrir o painel envia artista/título/álbum ao LRCLIB; nada é enviado com o painel fechado e nada é persistido |
 | Fila editável | **Real**: tocar a seguir, adicionar, remover, reordenar, limpar e pular, pelo menu de contexto e pelo painel da fila; a sessão é salva **em ordem de reprodução**, então edições e shuffle sobrevivem ao reinício |
 | Velocidade | **Real**: 0,5× a 2× no elemento de áudio com tom preservado, lembrada entre aberturas |
+| Seu som | **Real**: conta o tempo em que saiu som (metade da faixa ou 30 s para valer uma vez; trechos pulados e o transporte simulado ficam de fora). As últimas 5000 audições ficam no `localStorage` e nada é enviado; *Apagar histórico* remove tudo |
 | Timer de sono | **Real**: 5 a 60 min (o volume some nos últimos 10 s) ou *ao fim desta faixa*, imposto no reducer |
 | Gapless e crossfade | **Real**: a próxima faixa é resolvida e carregada num segundo `<audio>`, sem pausa na troca; com crossfade de 3 a 12 s os dois se sobrepõem em curva de potência igual. Pausar, buscar ou pular durante a sobreposição a cancela ou a adota sem falha. Não vale para repetir uma faixa, parada do timer de sono ou faixa ainda não carregada |
 | Letra em cinema | **Real**: a letra sincronizada como palco em janela cheia (capa grande, linha atual ampliada, fundo desfocado da capa, clique para buscar), com tela cheia |
@@ -327,6 +330,7 @@ src/
   hooks/playerReducer.ts   máquina de estados pura do player (testada)
   hooks/useSleepTimer.ts   contagem com fade de volume, ou "ao fim da faixa"
   hooks/useShortcuts.ts    liga o mapa de teclado (lib/shortcuts.ts) uma única vez
+  hooks/useListening.ts    alimenta e lê o histórico de audição
   hooks/useMiniMode.ts     estado do modo mini + redimensionar/restaurar a janela nativa
   hooks/useLyrics.ts       letra da faixa atual + linha ativa (painel e cinema compartilham)
   hooks/useDragReorder.ts  reordenação da fila por ponteiro (toque, mouse e Escape)
@@ -340,6 +344,8 @@ src/
   lib/cover.ts             capa determinística a partir de hash
   lib/shortcuts.ts         tabela tecla -> comando; também alimenta a ajuda no app
   lib/crossfade.ts         curvas de sobreposição e regra de início (testado)
+  lib/listening.ts         do ponteiro de reprodução a tempo ouvido, e os totais (testado)
+  lib/listeningStore.ts    histórico salvo no localStorage (testado)
   lib/sleepTimer.ts        contas do timer (testado)
   lib/format.ts            tempo, duração, tamanho e pluralização (testado)
   lib/miniPlacement.ts     posição lembrada do modo mini e checagem de monitores (testado)
@@ -348,7 +354,7 @@ src/
   lib/miniWindow.ts        redimensiona/restaura a janela nativa no modo mini
   lib/cn.ts                composição de classes
   components/              Sidebar, TopBar, HomeView, CollectionView, ArtistView, SearchView,
-                           LibraryView, DownloadsView, LibraryCookieForm, TrackTable,
+                           LibraryView, ListeningView, DownloadsView, LibraryCookieForm, TrackTable,
                            PlayerBar, QueuePanel, PlaybackOptions, MiniPlayer, Cover,
                            CollectionCard, LyricsPanel, LyricsCinema, TrackInfoDialog,
                            ShortcutsDialog, ui/Menu, ui/Modal, ui/Slider, ui/IconButton
