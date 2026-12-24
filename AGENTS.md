@@ -5,7 +5,7 @@ Docs and README are in pt-BR; code, identifiers and commits are in English.
 
 ## Stack
 
-- Tauri 2 (Rust, `src-tauri/`), React 19, TypeScript 6 (strict), Tailwind 4, Vite.
+- Tauri 2 (Rust, `src-tauri/`), React 19, TypeScript 7 (strict), Tailwind 4, Vite 8. UI pieces come from `@juninmd/sonido`; icons from `lucide-react`.
 - Vitest for unit tests, Playwright for e2e, rustfmt and clippy for Rust.
 
 ## Commands
@@ -25,11 +25,11 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib   # offline; YTM_LIVE=1 en
 ## Structure
 
 - `src/components/`: React views and UI pieces (player bar, queue, lyrics, sign-in).
-- `src/hooks/`: state and behavior hooks; `playerReducer.ts` is the only home of player state (pure, tested).
-- `src/lib/`: frontend boundaries: `music.ts` and `auth.ts` are the IPC layer, with a browser fallback.
+- `src/hooks/`: state and behavior hooks; `playerReducer.ts` is the only home of player state (pure, tested). `useCatalog.tsx` holds catalogue, library and downloads.
+- `src/lib/`: `music.ts` and `auth.ts` are the IPC layer, with a browser fallback; the rest is pure logic with a `*.test.ts` beside it. Every visible string lives in `i18n.tsx`, in pt-BR and English.
 - `src-tauri/src/`: Rust commands and services (`lib.rs` IPC, `auth.rs`, `innertube.rs`, `stream.rs`, `downloads.rs`, `lyrics.rs`, `browser_cookies.rs`).
 - `src-tauri/tauri.conf.json` and `src-tauri/capabilities/`: CSP, asset protocol scope, permissions.
-- `tools/`: `e2e.mjs` (desktop-path harness) and `screenshots.mjs`.
+- `tools/`: `e2e.mjs` (desktop UI over a stubbed backend, then `e2e-playback.mjs` with real audio) and `screenshots.mjs`. Together they write `docs/screenshots/`.
 
 ## Conventions
 
@@ -38,6 +38,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib   # offline; YTM_LIVE=1 en
 - `security.yml`, `sast.yml` and `central-validate.yml` call reusable workflows from `juninmd/base-actions`.
 - Simulated (mock) mode must stay labeled as simulated in the UI. Do not present fake data as real.
 - Tokens and cookies are written only by Rust, only to the OS keyring. Never in the webview or `localStorage`.
+- When the look of a screen changes, rerun `npm run screenshots` and `npm run e2e` and commit the PNGs that changed.
 - Do not commit `YTM_GOOGLE_CLIENT_ID`, `YTM_GOOGLE_CLIENT_SECRET`, cookies or tokens. Never log those values.
 - Do not edit `package-lock.json` or `src-tauri/Cargo.lock` by hand.
 - Do not loosen the CSP in `src-tauri/tauri.conf.json` or the `assetProtocol` scope.

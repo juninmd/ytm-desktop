@@ -48,7 +48,7 @@ await mkdir(out, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({
   viewport: { width: 1440, height: 900 },
-  deviceScaleFactor: 2,
+  deviceScaleFactor: 1,
   colorScheme: "dark",
 });
 
@@ -198,7 +198,19 @@ await page.addInitScript(
   { track: TRACK, home: HOME },
 );
 
+/** Dialogs and menus fade in: a picture taken halfway is a blur. Loaders never end, so they are not waited for. */
+const settled = (target) =>
+  target.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished),
+    ).then(() => undefined),
+  );
+
 const shot = async (name) => {
+  await settled(page);
   await page.screenshot({ path: `${out}/${name}.png` });
   console.log(`shot: ${name}`);
 };
@@ -546,6 +558,8 @@ check(
 );
 await page.setViewportSize({ width: 420, height: 150 });
 await page.waitForTimeout(200);
+const toast = page.getByRole("button", { name: "Fechar aviso" });
+if (await toast.isVisible()) await toast.click(); // left over from the queue checks, over the controls
 check(
   "the strip fits its window without scrolling",
   await page.evaluate(
