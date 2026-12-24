@@ -26,6 +26,13 @@ describe("keyboard shortcuts", () => {
     expect(resolveShortcut(press("k", { ctrlKey: true }), body)).toBe("search");
   });
 
+  it("goes back and forward with Alt+arrows, except while typing", () => {
+    expect(resolveShortcut(press("ArrowLeft", { altKey: true }), body)).toBe("back");
+    expect(resolveShortcut(press("ArrowRight", { altKey: true }), body)).toBe("forward");
+    expect(resolveShortcut(press("ArrowLeft", { altKey: true, ctrlKey: true }), body)).toBeNull();
+    expect(resolveShortcut(press("ArrowLeft", { altKey: true }), { tag: "INPUT", type: "search" })).toBeNull();
+  });
+
   it("toggles mini mode with Ctrl+Shift+M only", () => {
     expect(resolveShortcut(press("M", { ctrlKey: true, shiftKey: true }), body)).toBe("mini");
     expect(resolveShortcut(press("m", { ctrlKey: true }), body)).toBeNull();
@@ -82,6 +89,7 @@ describe("keyboard shortcuts", () => {
       ),
     );
     reachable.add(resolveShortcut(press("M", { ctrlKey: true, shiftKey: true }), body));
+    for (const key of ["ArrowLeft", "ArrowRight"]) reachable.add(resolveShortcut(press(key, { altKey: true }), body));
     for (const command of commands) expect(reachable.has(command)).toBe(true);
   });
 });

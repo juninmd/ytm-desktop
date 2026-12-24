@@ -10,6 +10,8 @@ type Handlers = {
   toggleHelp: () => void;
   toggleMini: () => void;
   toggleCinema: () => void;
+  goBack: () => void;
+  goForward: () => void;
 };
 
 function targetOf(element: EventTarget | null): Target {
@@ -21,12 +23,12 @@ function targetOf(element: EventTarget | null): Target {
   };
 }
 
-/** Binds the global keyboard map once; the player is read through a ref, not re-subscribed. */
-export function useShortcuts({ toggleQueue, toggleLyrics, toggleHelp, toggleMini, toggleCinema }: Handlers) {
+/** Binds the global keyboard map (and the mouse side buttons) once; the player is read through a ref, not re-subscribed. */
+export function useShortcuts(handlers: Handlers) {
   const player = usePlayer();
   const { t } = useI18n();
-  const latest = useRef({ player, t, toggleQueue, toggleLyrics, toggleHelp, toggleMini, toggleCinema });
-  latest.current = { player, t, toggleQueue, toggleLyrics, toggleHelp, toggleMini, toggleCinema };
+  const latest = useRef({ player, t, ...handlers });
+  latest.current = { player, t, ...handlers };
 
   useEffect(() => {
     const run = (command: Command) => {
@@ -81,6 +83,12 @@ export function useShortcuts({ toggleQueue, toggleLyrics, toggleHelp, toggleMini
         case "search":
           document.getElementById("global-search")?.focus();
           break;
+        case "back":
+          latest.current.goBack();
+          break;
+        case "forward":
+          latest.current.goForward();
+          break;
         case "cinema":
           latest.current.toggleCinema();
           break;
@@ -93,18 +101,30 @@ export function useShortcuts({ toggleQueue, toggleLyrics, toggleHelp, toggleMini
       }
     };
 
+    // A modal dialog or an open menu owns the input until it closes. Sonido's
+    // Dialog is a native <dialog>, which carries no aria-modal attribute.
+    const covered = () => document.querySelector('[aria-modal="true"], [role="menu"], dialog[open]') !== null;
+
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      // A modal dialog or an open menu owns the keyboard until it closes. Sonido's
-      // Dialog is a native <dialog>, which carries no aria-modal attribute.
-      if (document.querySelector('[aria-modal="true"], [role="menu"], dialog[open]')) return;
+      if (event.defaultPrevented || covered()) return;
       const command = resolveShortcut(event, targetOf(event.target));
       if (!command) return;
       event.preventDefault();
       run(command);
     };
 
+    // The side buttons of the mouse, as in a browser.
+    const onMouseUp = (event: MouseEvent) => {
+      if (event.button !== 3 && event.button !== 4) return;
+      event.preventDefault();
+      if (!covered()) run(event.button === 3 ? "back" : "forward");
+    };
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
   }, []);
 }

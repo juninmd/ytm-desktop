@@ -17,6 +17,8 @@ export type Command =
   | "speed-down"
   | "speed-up"
   | "search"
+  | "back"
+  | "forward"
   | "mini"
   | "cinema"
   | "help";
@@ -53,6 +55,8 @@ export const SHORTCUTS: { command: Command; keys: string[]; label: MessageKey }[
   { command: "queue", keys: ["Q", "Alt Shift Q"], label: "keys.queue" },
   { command: "lyrics", keys: ["Y"], label: "keys.lyrics" },
   { command: "search", keys: ["/", "Ctrl K", "Ctrl L"], label: "keys.search" },
+  { command: "back", keys: ["Alt ←"], label: "keys.back" },
+  { command: "forward", keys: ["Alt →"], label: "keys.forward" },
   { command: "cinema", keys: ["C"], label: "keys.cinema" },
   { command: "mini", keys: ["Ctrl Shift M"], label: "keys.mini" },
   { command: "help", keys: ["?"], label: "keys.help" },
@@ -103,6 +107,10 @@ export function resolveShortcut(input: KeyInput, target: Target): Command | null
   if (targetOwnsKey(target, input.key)) return null;
   if (input.metaKey) return null;
   if (input.altKey) {
+    if (!input.ctrlKey && !input.shiftKey) {
+      if (input.key === "ArrowLeft") return "back";
+      if (input.key === "ArrowRight") return "forward";
+    }
     // Alt+Shift chords for the two commands that otherwise need a bare letter.
     if (!input.ctrlKey && input.shiftKey) {
       const key = input.key.toLowerCase();

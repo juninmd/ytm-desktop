@@ -262,6 +262,7 @@ nas dicas dos controles.
 | `q` ou `Alt` `Shift` `Q` | Mostrar ou ocultar a fila (no modo mini, a lista da faixa) |
 | `y` / `c` | Letra no painel / letra em modo cinema |
 | `/`, `Ctrl` `K` ou `Ctrl` `L` | Ir para a busca |
+| `Alt` `←` / `→`, ou os botões laterais do mouse | Voltar / avançar entre páginas |
 | `Ctrl` `Shift` `M` | Alternar o modo mini |
 
 Ignorados enquanto você digita em um campo. Um botão com foco mantém `Espaço` e `Enter`, e um slider
@@ -339,6 +340,7 @@ src/
   hooks/useMiniMode.ts     estado do modo mini + redimensionar/restaurar a janela nativa
   hooks/useLyrics.ts       letra da faixa atual + linha ativa (painel e cinema compartilham)
   hooks/useDragReorder.ts  reordenação da fila por ponteiro (toque, mouse e Escape)
+  hooks/useViewHistory.ts  voltar e avançar, com a busca e a rolagem de cada página
   hooks/useNavigation.tsx  navegação compartilhada para menus de contexto
   hooks/usePlayCollection.ts  resolve e toca uma coleção ainda não carregada
   lib/auth.ts              fronteira IPC do Tauri + fallback de navegador
@@ -348,6 +350,7 @@ src/
   lib/latest.ts            guarda "último request vence" para cargas assíncronas
   lib/i18n.tsx             interface bilíngue (pt-BR / inglês)
   lib/cover.ts             capa determinística a partir de hash
+  lib/viewHistory.ts       pilha de páginas visitadas (testado)
   lib/shortcuts.ts         tabela tecla -> comando; também alimenta a ajuda no app
   lib/playbackError.ts     erro do yt-dlp -> motivo legível (testado)
   lib/crossfade.ts         curvas de sobreposição e regra de início (testado)

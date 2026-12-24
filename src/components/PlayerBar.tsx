@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Heart,
   ListMusic,
@@ -13,6 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { useNavigation } from "../hooks/useNavigation";
 import { Cover } from "./Cover";
 import { PlaybackOptions } from "./PlaybackOptions";
 import { Badge, Button } from "@juninmd/sonido";
@@ -55,6 +57,7 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
     toggleLike,
   } = usePlayer();
   const { t } = useI18n();
+  const navigation = useNavigation();
 
   const liked = current ? isLiked(current.id) : false;
   const VolumeIcon = state.muted || state.volume === 0 ? VolumeX : state.volume < 0.5 ? Volume1 : Volume2;
@@ -73,8 +76,28 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
               className="size-14 rounded-md"
             />
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium">{current.title}</p>
-              <p className="truncate text-xs text-muted">{current.artist}</p>
+              {navigation && current.albumId ? (
+                <TextLink
+                  title={t("nav.open", { title: current.album })}
+                  onClick={() => navigation.openAlbum(current.albumId)}
+                  className="text-sm font-medium"
+                >
+                  {current.title}
+                </TextLink>
+              ) : (
+                <p className="truncate text-sm font-medium">{current.title}</p>
+              )}
+              {navigation && current.artist ? (
+                <TextLink
+                  title={t("player.openArtist", { artist: current.artist })}
+                  onClick={() => navigation.searchFor(current.artist)}
+                  className="text-xs text-muted hover:text-fg"
+                >
+                  {current.artist}
+                </TextLink>
+              ) : (
+                <p className="truncate text-xs text-muted">{current.artist}</p>
+              )}
             </div>
             {/* Simulated sound is always labelled; "real" only shows with room to spare. */}
             <span className={cn("hidden shrink-0", engine === "audio" ? "min-[1400px]:flex" : "xl:flex")}>
@@ -201,5 +224,29 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
         </div>
       </div>
     </footer>
+  );
+}
+
+/** Text that leads somewhere: plain until hovered, so the bar stays quiet. */
+function TextLink({
+  title,
+  onClick,
+  className,
+  children,
+}: {
+  title: string;
+  onClick: () => void;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className={cn("block max-w-full cursor-pointer truncate text-left hover:underline", className)}
+    >
+      {children}
+    </button>
   );
 }

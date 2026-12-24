@@ -19,14 +19,17 @@ const FILTERS: { id: SearchFilter; label: MessageKey }[] = [
 
 export function SearchView({
   query,
+  filter,
+  onFilterChange,
   onOpen,
 }: {
   query: string;
+  filter: SearchFilter;
+  onFilterChange: (filter: SearchFilter) => void;
   onOpen: (collection: Collection) => void;
 }) {
   const { search, searchMore } = useCatalog();
   const { t } = useI18n();
-  const [filter, setFilter] = useState<SearchFilter>("all");
   const [results, setResults] = useState<CatalogPage>({ collections: [], tracks: [] });
   const [continuation, setContinuation] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
@@ -141,7 +144,7 @@ export function SearchView({
           <button
             key={id}
             type="button"
-            onClick={() => setFilter(id)}
+            onClick={() => onFilterChange(id)}
             aria-pressed={filter === id}
             className={cn(
               "rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",

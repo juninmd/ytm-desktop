@@ -701,6 +701,63 @@ check("switching to English translates the chrome", (await page.locator("text=Do
 await page.selectOption("#locale", "pt");
 await page.waitForSelector("text=Início");
 
+// 10b. Back and forward: the search, the page under it and where it was scrolled.
+await page.setViewportSize({ width: 1440, height: 620 });
+await page.getByRole("button", { name: "Início", exact: true }).click();
+await page.waitForSelector("text=Playlist do Backend");
+const scrollTop = () => page.evaluate(() => document.querySelector("main .scroll-area").scrollTop);
+await page.evaluate(() => {
+  document.querySelector("main .scroll-area").scrollTop = 60;
+});
+const leftAt = await scrollTop();
+await page.getByRole("searchbox", { name: "Buscar no catálogo" }).fill("faixa");
+await page.waitForSelector("text=Segunda Faixa");
+await page.locator("footer").getByRole("button", { name: "Faixa do Backend" }).click();
+await page.waitForFunction(() => document.querySelector("#global-search").value === "");
+check("the title in the player bar opens the album", (await page.locator("text=Resultados para").count()) === 0);
+await page.getByRole("button", { name: "Voltar", exact: true }).click();
+check(
+  "back returns to the search that led to a page",
+  (await page.getByRole("searchbox", { name: "Buscar no catálogo" }).inputValue()) === "faixa",
+);
+await page.waitForSelector("text=Segunda Faixa");
+await page.keyboard.press("Alt+ArrowLeft");
+await page.waitForSelector("text=Playlist do Backend");
+check("and then to the page under it, where it was scrolled", leftAt > 0 && (await scrollTop()) === leftAt);
+await page.getByRole("button", { name: "Avançar", exact: true }).click();
+check(
+  "forward goes to the search again",
+  (await page.getByRole("searchbox", { name: "Buscar no catálogo" }).inputValue()) === "faixa",
+);
+// The artist's results open on top of the search being read, which keeps its tab.
+await page.waitForSelector("text=Segunda Faixa");
+await page.getByRole("button", { name: "Músicas", exact: true }).click();
+await page.locator("footer").getByRole("button", { name: "Artista Real" }).click();
+await page.waitForSelector("text=Resultados para “Artista Real”");
+await page.evaluate(() => window.dispatchEvent(new MouseEvent("mouseup", { button: 3 })));
+await page.waitForSelector("text=Resultados para “faixa”");
+check(
+  "the mouse's back button returns to the search and its tab",
+  (await page.getByRole("button", { name: "Músicas", exact: true }).getAttribute("aria-pressed")) === "true",
+);
+await page.getByRole("button", { name: "Tudo", exact: true }).click();
+// In mini mode the hidden page stays put, scroll included.
+await page.keyboard.press("Alt+ArrowLeft");
+await page.waitForSelector("text=Playlist do Backend");
+await page.keyboard.press("Control+Shift+M");
+await page.waitForSelector("[data-mini]");
+await page.keyboard.press("Alt+ArrowLeft");
+await page.getByRole("button", { name: "Voltar ao modo completo" }).click();
+await page.waitForSelector("text=Playlist do Backend");
+check("mini mode leaves the page as it was", (await scrollTop()) === leftAt);
+for (let step = 0; step < 2; step += 1) {
+  await page.evaluate(() => window.dispatchEvent(new MouseEvent("mouseup", { button: 4 })));
+}
+await page.waitForSelector("text=Resultados para “Artista Real”");
+check("at the end there is nothing ahead", await page.getByRole("button", { name: "Avançar", exact: true }).isDisabled());
+await page.getByRole("button", { name: "Início", exact: true }).click();
+await page.setViewportSize({ width: 1440, height: 900 });
+
 // 11. In a narrow window the search collapses to a button and opens on focus.
 await page.setViewportSize({ width: 1000, height: 700 });
 const searchWidth = () => page.evaluate(() => document.getElementById("global-search").getBoundingClientRect().width);

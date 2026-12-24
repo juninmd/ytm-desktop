@@ -158,6 +158,7 @@ const pt = {
 
   "player.nothing": "Nenhuma faixa selecionada",
   "player.nothingHint": "Escolha algo na sua biblioteca",
+  "player.openArtist": "Buscar {artist}",
   "player.like": "Curtir",
   "player.unlike": "Remover das curtidas",
   "player.showLyrics": "Mostrar letra",
@@ -297,6 +298,8 @@ const pt = {
   "keys.queue": "Mostrar ou ocultar a fila",
   "keys.lyrics": "Mostrar ou ocultar a letra",
   "keys.search": "Ir para a busca",
+  "keys.back": "Voltar para a página anterior",
+  "keys.forward": "Avançar para a próxima página",
   "keys.help": "Abrir esta lista",
 
   "lyrics.title": "Letra",
@@ -513,6 +516,7 @@ const en: Record<MessageKey, string> = {
 
   "player.nothing": "No track selected",
   "player.nothingHint": "Pick something from your library",
+  "player.openArtist": "Search for {artist}",
   "player.like": "Like",
   "player.unlike": "Remove from liked",
   "player.showLyrics": "Show lyrics",
@@ -652,6 +656,8 @@ const en: Record<MessageKey, string> = {
   "keys.queue": "Show or hide the queue",
   "keys.lyrics": "Show or hide the lyrics",
   "keys.search": "Go to search",
+  "keys.back": "Back to the previous page",
+  "keys.forward": "Forward to the next page",
   "keys.help": "Open this list",
 
   "lyrics.title": "Lyrics",
