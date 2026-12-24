@@ -89,6 +89,7 @@ export type PlayerState = {
 
 export type View =
   | { kind: "home" }
+  | { kind: "listening" }
   | { kind: "library" }
   | { kind: "downloads" }
   | { kind: "album"; id: string }

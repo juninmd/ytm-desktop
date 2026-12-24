@@ -1,4 +1,4 @@
-import { Compass, Download, Heart, Home, Languages, Library, LogOut, Music2 } from "lucide-react";
+import { AudioLines, Download, Heart, Home, Languages, Library, LogOut, Music2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Badge, NavRail } from "@juninmd/sonido";
 import { useCatalog } from "../hooks/useCatalog";
@@ -17,7 +17,7 @@ type Props = {
   onSignOut: () => void;
 };
 
-type NavKey = "home" | "explore" | "library" | "downloads";
+type NavKey = "home" | "listening" | "library" | "downloads";
 
 export function Sidebar({ view, onNavigate, session, onSignOut }: Props) {
   const { libraryCollections, likedId, source, refresh } = useCatalog();
@@ -29,13 +29,13 @@ export function Sidebar({ view, onNavigate, session, onSignOut }: Props) {
   const albums = libraryCollections.filter((collection) => collection.kind === "album");
   const nav: { key: NavKey; label: string; icon: LucideIcon; target: View }[] = [
     { key: "home", label: t("nav.home"), icon: Home, target: { kind: "home" } },
-    { key: "explore", label: t("nav.explore"), icon: Compass, target: { kind: "library" } },
     { key: "library", label: t("nav.library"), icon: Library, target: { kind: "library" } },
+    { key: "listening", label: t("nav.listening"), icon: AudioLines, target: { kind: "listening" } },
     { key: "downloads", label: t("nav.downloads"), icon: Download, target: { kind: "downloads" } },
   ];
   // A collection view has no nav row of its own, so nothing is marked current.
   const current: NavKey | "none" =
-    view.kind === "home" || view.kind === "library" || view.kind === "downloads"
+    view.kind === "home" || view.kind === "listening" || view.kind === "library" || view.kind === "downloads"
       ? view.kind
       : "none";
 

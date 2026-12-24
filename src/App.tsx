@@ -5,6 +5,7 @@ import { ArtistView } from "./components/ArtistView";
 import { DownloadsView } from "./components/DownloadsView";
 import { HomeView } from "./components/HomeView";
 import { LibraryView } from "./components/LibraryView";
+import { ListeningView } from "./components/ListeningView";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { LyricsCinema } from "./components/LyricsCinema";
 import { LyricsPanel } from "./components/LyricsPanel";
@@ -20,6 +21,7 @@ import { TopBar } from "./components/TopBar";
 import { Logo } from "./components/ui/Logo";
 import { CatalogProvider, useCatalog } from "./hooks/useCatalog";
 import { useAuth } from "./hooks/useAuth";
+import { useListeningRecorder } from "./hooks/useListening";
 import { PlayerProvider, usePlayer } from "./hooks/usePlayer";
 import { useMiniMode } from "./hooks/useMiniMode";
 import { NavigationProvider } from "./hooks/useNavigation";
@@ -141,6 +143,8 @@ function Workspace({
     syncLiked(likedTrackIds);
   }, [likedTrackIds, syncLiked]);
 
+  useListeningRecorder();
+
   // When the queue runs out with autoplay on, continue with the track's radio —
   // the behaviour people expect from YouTube Music.
   useEffect(() => {
@@ -169,6 +173,8 @@ function Workspace({
     content = <SearchView query={query} onOpen={openCollection} />;
   } else if (view.kind === "library") {
     content = <LibraryView onOpen={openCollection} />;
+  } else if (view.kind === "listening") {
+    content = <ListeningView />;
   } else if (view.kind === "downloads") {
     content = <DownloadsView />;
   } else if (view.kind === "artist") {
