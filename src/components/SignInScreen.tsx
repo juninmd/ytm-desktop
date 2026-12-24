@@ -79,7 +79,7 @@ export function SignInScreen({ auth }: { auth: AuthApi }) {
             {FEATURES.map((feature) => (
               <li key={feature} className="flex items-start gap-3 text-sm text-fg/85">
                 <Check className="mt-0.5 size-4 shrink-0 text-accent" />
-                {feature}
+                {t(feature)}
               </li>
             ))}
           </ul>

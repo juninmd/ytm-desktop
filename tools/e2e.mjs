@@ -202,6 +202,20 @@ const shot = async (name) => {
   console.log(`shot: ${name}`);
 };
 
+/** Share of a rail that is bright, read from pixels: a dropped CSS declaration leaves it black. */
+const brightShare = async (locator) => {
+  const png = (await locator.screenshot()).toString("base64");
+  return page.evaluate(async (data) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    context.drawImage(image, 0, 0);
+    const row = context.getImageData(0, Math.floor(image.height / 2), image.width, 1).data;
+    let bright = 0;
+    for (let i = 0; i < row.length; i += 4) if (row[i] > 200 && row[i + 1] > 200) bright += 1;
+    return bright / image.width;
+  }, png);
+};
+
 const invoked = (cmd) =>
   page.evaluate((name) => window.__invokeCalls.some((call) => call.cmd === name), cmd);
 
@@ -224,6 +238,12 @@ check(
   (await page.locator("text=Áudio real indisponível").count()) > 0,
 );
 check("resolver status was probed", await invoked("music_resolver_status"));
+const volumeRail = await brightShare(page.locator('footer input[type="range"]').last());
+check("the volume rail is painted up to the current volume (70%)", Math.abs(volumeRail - 0.7) < 0.05);
+check(
+  "Sonido styles survive Tailwind's reset",
+  await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".sn-navrail__link")).paddingLeft) > 0),
+);
 await shot("11-desktop-home");
 
 // 3. The connected library renders its collections.
