@@ -21,17 +21,19 @@ export function ArtistView({
   id: string;
   onOpen: (collection: Collection) => void;
 }) {
-  const { getCollection, getSections, ensureCollection, resolveTracks } = useCatalog();
+  const { getCollection, getSections, ensureCollection, resolveTracks, region } = useCatalog();
   const playCollection = usePlayCollection();
   const { t } = useI18n();
   const [loading, setLoading] = useState(!getCollection(id));
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const attempted = useRef<string | null>(null);
+  // Another region means another load.
+  const attemptKey = `${region}:${id}`;
 
   useEffect(() => {
-    if (attempted.current === id) return;
-    attempted.current = id;
+    if (attempted.current === attemptKey) return;
+    attempted.current = attemptKey;
     let cancelled = false;
     setLoading(true);
     setFailed(false);
@@ -48,7 +50,7 @@ export function ArtistView({
     return () => {
       cancelled = true;
     };
-  }, [id, ensureCollection, attempt]);
+  }, [id, ensureCollection, attempt, attemptKey]);
 
   const retry = () => {
     attempted.current = null;

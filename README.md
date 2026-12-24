@@ -188,6 +188,10 @@ commitadas):
 
 Sem as duas primeiras, a tela de login informa exatamente o que falta, em vez de falhar em silêncio.
 
+A **região do catálogo** (rodapé da barra lateral) define as faixas disponíveis, as paradas e o que o
+início sugere. Vem do idioma do sistema (`pt-BR` = Brasil) e pode ser trocada; vai como `gl` em cada
+requisição ao InnerTube.
+
 ## Uso
 
 **1. Revisar a interface no navegador** (catálogo e áudio simulados, sem credenciais):
@@ -335,6 +339,7 @@ src/
   lib/auth.ts              fronteira IPC do Tauri + fallback de navegador
   lib/music.ts             fronteira IPC de catálogo/stream/rate + fallback de navegador
   lib/catalog.ts           merge puro de catálogo (testado)
+  lib/region.ts            regiões do catálogo e a escolha salva (testado)
   lib/latest.ts            guarda "último request vence" para cargas assíncronas
   lib/i18n.tsx             interface bilíngue (pt-BR / inglês)
   lib/cover.ts             capa determinística a partir de hash

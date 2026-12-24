@@ -139,13 +139,42 @@ pub fn set_locale(locale: String) {
     }
 }
 
+/// The catalogue market (`gl`): it decides which tracks are available, the charts
+/// and what Home suggests.
+static REGION: OnceLock<Mutex<String>> = OnceLock::new();
+
+fn region_store() -> &'static Mutex<String> {
+    REGION.get_or_init(|| Mutex::new("US".to_string()))
+}
+
+/// The `gl` every catalogue request is sent with.
+fn region_gl() -> String {
+    region_store()
+        .lock()
+        .map(|guard| guard.clone())
+        .unwrap_or_else(|_| "US".to_string())
+}
+
+/// Sets the region used by every catalogue request: a two-letter country code.
+#[tauri::command]
+pub fn set_region(region: String) -> Result<(), String> {
+    if region.len() != 2 || !region.bytes().all(|byte| byte.is_ascii_uppercase()) {
+        return Err("Região inválida.".to_string());
+    }
+    let mut guard = region_store()
+        .lock()
+        .map_err(|_| "Não foi possível trocar a região.".to_string())?;
+    *guard = region;
+    Ok(())
+}
+
 fn context() -> Value {
     json!({
         "client": {
             "clientName": CLIENT_NAME,
             "clientVersion": CLIENT_VERSION,
             "hl": locale_hl(),
-            "gl": "US",
+            "gl": region_gl(),
         },
         "user": { "lockedSafetyMode": false },
         "request": { "useSsl": true },
@@ -1130,6 +1159,22 @@ fn extract_cookie(cookie: &str, name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chosen_region_is_sent_with_every_request() {
+        // One test owns the region: it is process-wide and tests run in parallel.
+        assert_eq!(context()["client"]["gl"], "US");
+        set_region("BR".to_string()).expect("a country code");
+        assert_eq!(context()["client"]["gl"], "BR");
+        for invalid in ["", "br", "B", "BRA", "B1", "Ã"] {
+            assert!(set_region(invalid.to_string()).is_err(), "{invalid:?}");
+        }
+        assert_eq!(
+            context()["client"]["gl"],
+            "BR",
+            "a bad value changes nothing"
+        );
+    }
 
     #[test]
     fn clock_reads_mm_ss_and_h_mm_ss() {

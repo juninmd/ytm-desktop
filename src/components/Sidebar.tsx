@@ -5,6 +5,8 @@ import { useCatalog } from "../hooks/useCatalog";
 import { Cover } from "./Cover";
 import { IconButton } from "./ui/IconButton";
 import { Logo } from "./ui/Logo";
+import { CompactSelect } from "./ui/CompactSelect";
+import { RegionSelect } from "./RegionSelect";
 import { cn } from "../lib/cn";
 import { LANGUAGES, useI18n, type Locale } from "../lib/i18n";
 import type { Session } from "../lib/auth";
@@ -124,28 +126,18 @@ export function Sidebar({ view, onNavigate, session, onSignOut }: Props) {
         </div>
 
         <footer className="border-t border-line p-2">
-          <div className="flex items-center gap-2 px-2 pt-1 pb-2">
-            <Languages className="size-3.5 shrink-0 text-subtle" />
-            <label className="sr-only" htmlFor="locale">
-              {t("app.language")}
-            </label>
-            <select
+          <div className="grid grid-cols-2 gap-1.5 px-0.5 pt-1 pb-2">
+            <CompactSelect
               id="locale"
+              icon={<Languages className="size-3.5" />}
+              label={t("app.language")}
               value={locale}
-              onChange={(event) => {
-                const next = event.target.value as Locale;
-                // Refresh once the backend knows the language, so the catalogue
-                // comes back in it.
-                void setLocale(next).then(() => refresh());
-              }}
-              className="w-full rounded-md border border-line bg-canvas px-2 py-1.5 text-xs text-fg outline-none focus-visible:border-line-strong"
-            >
-              {LANGUAGES.map((language) => (
-                <option key={language.id} value={language.id}>
-                  {language.label}
-                </option>
-              ))}
-            </select>
+              options={LANGUAGES.map((language) => ({ value: language.id, label: language.label }))}
+              // Refresh once the backend knows the language, so the catalogue
+              // comes back in it.
+              onChange={(next) => void setLocale(next as Locale).then(() => refresh())}
+            />
+            <RegionSelect />
           </div>
           <div className="flex items-center gap-3 rounded-md p-2">
             <span className="bg-linear-to-br from-accent to-accent-strong grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold text-white">

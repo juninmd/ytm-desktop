@@ -21,6 +21,7 @@ import {
   importBrowserCookies,
   saveLibraryCookies,
   searchMusic,
+  setDataRegion,
   type CatalogPage,
   type DownloadEntry,
   type DownloadRequest,
@@ -31,6 +32,7 @@ import {
 import { isDesktop } from "../lib/auth";
 import { EMPTY_MAPS, mergeCatalog, type CatalogMaps } from "../lib/catalog";
 import { createLatest } from "../lib/latest";
+import { loadRegion, saveRegion, type Region } from "../lib/region";
 import type { Collection, Shelf, Track } from "../types";
 
 /**
@@ -83,6 +85,10 @@ export type CatalogApi = {
   searchMore: (continuation: string) => Promise<CatalogPage>;
 
   refresh: () => Promise<void>;
+  /** The market the catalogue comes from. */
+  region: Region;
+  /** Switches the market and reloads Home from it. */
+  setRegion: (region: Region) => void;
   saveCookies: (cookie: string) => Promise<void>;
   clearCookies: () => Promise<void>;
   /** Browsers whose cookie store can be read, per the Rust backend. */
@@ -115,10 +121,17 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [sections, setSections] = useState<Record<string, Shelf[]>>({});
   const [continuations, setContinuations] = useState<Record<string, string>>({});
 
+  const [region, setRegionState] = useState<Region>(loadRegion);
+
+  const regionRef = useRef(region);
+  regionRef.current = region;
+
   const mapsRef = useRef(maps);
   mapsRef.current = maps;
   // A library load that resolves after sign-out (or after a newer load) must not repopulate it.
   const libraryLoads = useRef(createLatest());
+  // Likewise for Home: the answer for the previous region must not land over the new one.
+  const homeLoads = useRef(createLatest());
 
   const merge = useCallback((page: CatalogPage) => {
     setMaps((previous) => mergeCatalog(previous, page));
@@ -138,23 +151,38 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }, [merge]);
 
   const refresh = useCallback(async () => {
+    const ticket = homeLoads.current.next();
     setStatus("loading");
     setError(null);
     try {
+      // The backend starts without a region, so it is told before the first request.
+      await setDataRegion(region).catch(() => {});
       const data = await fetchHome();
+      if (!homeLoads.current.isCurrent(ticket)) return;
       merge({ collections: data.collections, tracks: [] });
       setHome(data);
       setStatus("ready");
       void loadLibrary();
     } catch (cause) {
+      if (!homeLoads.current.isCurrent(ticket)) return;
       setError(cause instanceof Error ? cause.message : String(cause));
       setStatus("error");
     }
-  }, [merge, loadLibrary]);
+  }, [merge, loadLibrary, region]);
 
+  // Also runs when the region changes, since `refresh` closes over it.
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  /** Everything loaded so far belongs to the previous market, so it is dropped. */
+  const setRegion = useCallback((next: Region) => {
+    saveRegion(next);
+    setRegionState(next);
+    setMaps(EMPTY_MAPS);
+    setSections({});
+    setContinuations({});
+  }, []);
 
   // The browsers the backend can read cookies from, so the form offers only
   // real options.
@@ -187,6 +215,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       }
 
       const page = await browseCollection(id);
+      if (regionRef.current !== region) return undefined; // the page is loaded again
       if (page.collections.length > 0 || page.tracks.length > 0) merge(page);
 
       const collection = page.collections[0] ?? existing;
@@ -206,7 +235,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
         continuation: page.continuation,
       };
     },
-    [merge],
+    [merge, region],
   );
 
   /** Appends the next page of a collection, extending its track list in place. */
@@ -247,10 +276,11 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const search = useCallback(
     async (query: string, filter: SearchFilter = "all") => {
       const page = await searchMusic(query, filter);
-      merge(page);
+      if (regionRef.current === region) merge(page);
       return page;
     },
-    [merge],
+    // The search page runs again when this changes, so open results follow the region.
+    [merge, region],
   );
 
   const searchMore = useCallback(async (continuation: string) => {
@@ -367,6 +397,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       search,
       searchMore,
       refresh,
+      region,
+      setRegion,
       saveCookies,
       clearCookies,
       browsers,
@@ -402,6 +434,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     search,
     searchMore,
     refresh,
+    region,
+    setRegion,
     saveCookies,
     clearCookies,
     importCookies,

@@ -325,6 +325,7 @@ const pt = {
   "app.playing": "Tocando {title}, de {artist}",
   "app.dismiss": "Fechar aviso",
   "app.language": "Idioma",
+  "app.region": "Região do catálogo",
 } as const;
 
 export type MessageKey = keyof typeof pt;
@@ -627,6 +628,7 @@ const en: Record<MessageKey, string> = {
   "app.playing": "Playing {title}, by {artist}",
   "app.dismiss": "Dismiss notice",
   "app.language": "Language",
+  "app.region": "Catalogue region",
 };
 
 const DICTIONARIES: Record<Locale, Record<MessageKey, string>> = { pt, en };
