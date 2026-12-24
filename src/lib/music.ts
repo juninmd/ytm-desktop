@@ -148,6 +148,11 @@ export async function resolveRemoteStream(trackId: string): Promise<StreamInfo> 
   return invoke<StreamInfo>("music_remote_stream", { trackId });
 }
 
+/** Forgets the cached url of one track, so the next resolve asks for a fresh one. */
+export async function invalidateStream(trackId: string): Promise<void> {
+  if (isDesktop()) await invoke("music_invalidate_stream", { trackId });
+}
+
 /** The webview url for a downloaded file (asset protocol). */
 export function localStreamUrl(path: string): string {
   return convertFileSrc(path);

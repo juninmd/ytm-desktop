@@ -35,6 +35,7 @@ pub fn run() {
             stream::music_remote_stream,
             stream::music_prefetch,
             stream::music_clear_stream_cache,
+            stream::music_invalidate_stream,
             stream::music_resolver_status,
         ])
         .run(tauri::generate_context!())

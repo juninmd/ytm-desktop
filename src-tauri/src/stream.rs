@@ -207,6 +207,15 @@ pub fn music_clear_stream_cache() {
     clear_cache();
 }
 
+/// Forgets the cached url of one track: the player calls it when that url stopped
+/// working (expired, refused), so the next resolve does not hand it back.
+#[tauri::command]
+pub fn music_invalidate_stream(track_id: String) {
+    if let Ok(mut map) = cache().lock() {
+        map.remove(&track_id);
+    }
+}
+
 /// Clears the resolved-url cache. Also called on sign-out, since the urls are
 /// capability-bearing.
 pub(crate) fn clear_cache() {
@@ -257,6 +266,16 @@ fn remember(info: &StreamInfo) {
     }
 }
 
+/// The line of yt-dlp's stderr that says what went wrong. It may be followed by
+/// advice (region blocks end in "You might want to use a VPN…").
+fn failure_line(stderr: &str) -> &str {
+    let lines = || stderr.lines().filter(|line| !line.trim().is_empty());
+    lines()
+        .rfind(|line| line.starts_with("ERROR:"))
+        .or_else(|| lines().next_back())
+        .unwrap_or("erro desconhecido")
+}
+
 fn resolve(track_id: &str) -> Result<StreamInfo, String> {
     if !valid_video_id(track_id) {
         return Err("Identificador de faixa inválido.".to_string());
@@ -284,7 +303,7 @@ fn resolve(track_id: &str) -> Result<StreamInfo, String> {
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        let detail = stderr.lines().last().unwrap_or("erro desconhecido");
+        let detail = failure_line(&stderr);
         return Err(format!("yt-dlp não conseguiu resolver a faixa: {detail}"));
     }
 
@@ -349,6 +368,18 @@ mod tests {
         assert!(!info.local);
     }
 
+    #[test]
+    fn the_reason_is_kept_when_yt_dlp_adds_advice_after_it() {
+        let region = "WARNING: slow\nERROR: [youtube] x: not available in your country\n\
+                      You might want to use a VPN or a proxy server\n";
+        assert_eq!(
+            failure_line(region),
+            "ERROR: [youtube] x: not available in your country"
+        );
+        assert_eq!(failure_line("one\ntwo\n\n"), "two");
+        assert_eq!(failure_line(""), "erro desconhecido");
+    }
+
     // The cache is what makes a prefetched next track free; the pure part is
     // worth pinning down without a network call.
     #[test]
@@ -363,7 +394,19 @@ mod tests {
             local: false,
         });
         assert_eq!(cached(key).expect("hit").url, "https://x.googlevideo.com/a");
+
+        // A url that stopped working is forgotten alone. Same test as the full
+        // clear below: the cache is process-wide and tests run in parallel.
+        let other = "cache-key-unit-test-other";
+        remember(&StreamInfo {
+            track_id: other.to_string(),
+            ..cached(key).expect("hit")
+        });
+        music_invalidate_stream(key.to_string());
+        assert!(cached(key).is_none(), "the bad url is gone");
+        assert!(cached(other).is_some(), "other tracks keep theirs");
+
         music_clear_stream_cache();
-        assert!(cached(key).is_none(), "clearing drops the entry");
+        assert!(cached(other).is_none(), "clearing drops the entry");
     }
 }

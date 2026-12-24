@@ -18,10 +18,17 @@ import { PlaybackOptions } from "./PlaybackOptions";
 import { Badge, Button } from "@juninmd/sonido";
 import { IconButton } from "./ui/IconButton";
 import { Slider } from "./ui/Slider";
-import { usePlayer } from "../hooks/usePlayer";
+import { usePlayer, type PlaybackEngine } from "../hooks/usePlayer";
 import { cn } from "../lib/cn";
 import { formatTime } from "../lib/format";
-import { useI18n } from "../lib/i18n";
+import { useI18n, type MessageKey } from "../lib/i18n";
+
+const ENGINE_LABEL: Record<PlaybackEngine, { label: MessageKey; title: MessageKey }> = {
+  audio: { label: "player.engineReal", title: "player.engineRealTitle" },
+  loading: { label: "player.engineLoading", title: "player.engineLoadingTitle" },
+  failed: { label: "player.engineFailed", title: "player.engineFailedTitle" },
+  sim: { label: "player.engineSim", title: "player.engineSimTitle" },
+};
 
 type Props = {
   queueOpen: boolean;
@@ -35,6 +42,7 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
     state,
     current,
     engine,
+    buffering,
     toggle,
     next,
     previous,
@@ -74,13 +82,9 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
                 tone={engine === "audio" ? "accent" : "neutral"}
                 dot
                 className="app-engine"
-                title={
-                  engine === "audio"
-                    ? t("player.engineRealTitle")
-                    : t("player.engineSimTitle")
-                }
+                title={t(ENGINE_LABEL[engine].title)}
               >
-                {engine === "audio" ? t("player.engineReal") : t("player.engineSim")}
+                {t(ENGINE_LABEL[engine].label)}
               </Badge>
             </span>
             <IconButton
@@ -118,7 +122,8 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
             onClick={toggle}
             disabled={!current}
             aria-label={state.isPlaying ? t("player.pause") : t("player.play")}
-            className="app-play"
+            aria-busy={buffering || undefined}
+            className={cn("app-play", buffering && "buffering")}
           >
             {state.isPlaying ? (
               <Pause className="size-4 fill-current" />

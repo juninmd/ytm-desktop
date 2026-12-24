@@ -79,7 +79,7 @@ revisada offline e sem credenciais.
 | Área | Status |
 |---|---|
 | Transporte, fila, shuffle, repetição, volume | Máquina de estados real; no desktop dirige um `<audio>` real |
-| Áudio | **Real**: cada faixa é resolvida por `yt-dlp` em um stream tocável |
+| Áudio | **Real**: cada faixa é resolvida por `yt-dlp` em um stream tocável. Enquanto ela carrega a barra espera; se não puder tocar, o app diz o motivo e vai para a próxima (para depois de três seguidas). Um stream que expirou é buscado de novo, no ponto em que estava |
 | Mídia em segundo plano e teclas de mídia | **Real**: a Media Session API alimenta o overlay do SO e as teclas |
 | Catálogo (home, busca, álbum/playlist) | **Real** (InnerTube) no desktop; o preview filtra um catálogo simulado embutido |
 | Capas | Thumbnails reais quando a resposta traz; senão, uma capa gerada a partir de hash |
@@ -291,7 +291,8 @@ console. `tools/e2e.mjs` injeta um `__TAURI_INTERNALS__.invoke` falso antes de o
 `isDesktop()` é verdadeiro e a UI **exclusiva do desktop** roda contra um stub: afirma que o
 catálogo real renderiza, que o banner de `yt-dlp` ausente aparece, que a biblioteca conectada carrega,
 que a busca devolve faixas do backend e que um like chega a `music_rate`. Também exercita o menu de contexto, a fila, a velocidade, o timer de sono, o crossfade, os detalhes, o
-cinema da letra, o modo mini e os atalhos. Gera `10` a `22`.
+cinema da letra, o modo mini e os atalhos. Gera `10` a `22`. No fim, `tools/e2e-playback.mjs` serve arquivos WAV
+gerados e confere, com áudio tocando de verdade, se o que a barra mostra é o que o som faz.
 `09-native-window.png` é uma captura avulsa do binário em execução (`cargo build`, depois
 `PrintWindow` na janela), por isso mostra a moldura real da janela.
 
@@ -339,6 +340,7 @@ src/
   lib/i18n.tsx             interface bilíngue (pt-BR / inglês)
   lib/cover.ts             capa determinística a partir de hash
   lib/shortcuts.ts         tabela tecla -> comando; também alimenta a ajuda no app
+  lib/playbackError.ts     erro do yt-dlp -> motivo legível (testado)
   lib/crossfade.ts         curvas de sobreposição e regra de início (testado)
   lib/sleepTimer.ts        contas do timer (testado)
   lib/format.ts            tempo, duração, tamanho e pluralização (testado)
@@ -361,6 +363,7 @@ src-tauri/src/
   stream.rs                resolução de áudio real via yt-dlp
   process.rs               spawn de ferramentas sem console + timeout com kill
 tools/screenshots.mjs      harness Playwright que gerou as imagens de preview
+tools/e2e-playback.mjs     áudio real no elemento <audio>, chamado pelo e2e
 tools/e2e.mjs              harness Playwright da UI desktop (backend simulado)
 vitest.config.ts           configuração dos testes unitários
 ```
