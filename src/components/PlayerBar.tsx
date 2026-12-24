@@ -52,8 +52,10 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
   const VolumeIcon = state.muted || state.volume === 0 ? VolumeX : state.volume < 0.5 ? Volume1 : Volume2;
 
   return (
-    <footer className="flex h-[86px] shrink-0 items-center gap-4 px-4">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    // The side columns keep a floor, so a narrow window shortens the seek rail
+    // instead of crushing the track title and the volume.
+    <footer className="grid h-[86px] shrink-0 grid-cols-[minmax(200px,1fr)_minmax(260px,2fr)_minmax(max-content,1fr)] items-center gap-4 px-4">
+      <div className="flex min-w-0 items-center gap-3">
         {current ? (
           <>
             <Cover
@@ -66,7 +68,8 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
               <p className="truncate text-sm font-medium">{current.title}</p>
               <p className="truncate text-xs text-muted">{current.artist}</p>
             </div>
-            <span className="hidden shrink-0 xl:flex">
+            {/* Simulated sound is always labelled; "real" only shows with room to spare. */}
+            <span className={cn("hidden shrink-0", engine === "audio" ? "min-[1400px]:flex" : "xl:flex")}>
               <Badge
                 tone={engine === "audio" ? "accent" : "neutral"}
                 dot
@@ -93,14 +96,14 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
           <>
             <span className="size-14 shrink-0 rounded-md border border-line bg-raised" />
             <div className="min-w-0">
-              <p className="text-sm font-medium text-muted">{t("player.nothing")}</p>
-              <p className="text-xs text-subtle">{t("player.nothingHint")}</p>
+              <p className="truncate text-sm font-medium text-muted">{t("player.nothing")}</p>
+              <p className="truncate text-xs text-subtle">{t("player.nothingHint")}</p>
             </div>
           </>
         )}
       </div>
 
-      <div className="flex w-full max-w-[640px] flex-col items-center gap-1.5">
+      <div className="mx-auto flex w-full max-w-[640px] min-w-0 flex-col items-center gap-1.5">
         <div className="flex items-center gap-3">
           <IconButton label={t("player.shuffle")} hint="S" active={state.shuffle} onClick={toggleShuffle}>
             <Shuffle className="size-4" />
@@ -154,7 +157,7 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
         </div>
       </div>
 
-      <div className="flex flex-1 items-center justify-end gap-1">
+      <div className="flex items-center justify-end gap-1">
         <PlaybackOptions />
         <IconButton
           label={lyricsOpen ? t("player.hideLyrics") : t("player.showLyrics")}
@@ -177,7 +180,7 @@ export function PlayerBar({ queueOpen, onToggleQueue, lyricsOpen, onToggleLyrics
           <VolumeIcon className="size-4" />
         </IconButton>
         <div
-          className="flex w-full max-w-[110px]"
+          className="flex w-[110px] shrink-0 max-[1100px]:w-[72px]"
           onWheel={(event) => {
             // Scroll over the volume to nudge it, like a hardware knob.
             const step = event.deltaY < 0 ? 0.05 : -0.05;

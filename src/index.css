@@ -1,4 +1,9 @@
+/* Sonido ships its styles in `@layer sonido.*`. The order has to be stated before
+   anything is imported: left alone, Tailwind's reset lands after Sonido and wipes
+   the components (no seek or volume rail, no padding, no pressed colors). */
+@layer theme, base, sonido.tokens, sonido.base, sonido.components, sonido.motion, components, utilities;
 @import "tailwindcss";
+@import "@juninmd/sonido/styles.css";
 
 /* ---------------------------------------------------------------------------
    Design tokens.
@@ -227,10 +232,9 @@ input[type="range"].slider:focus-visible::-webkit-slider-thumb {
    inherits the dark shell and the single warm accent. `data-theme` lives on
    <html>; the app has one (dark) theme.
 
-   These rules are intentionally unlayered: Sonido's stylesheet is unlayered
-   too, so a Tailwind utility (which lives in @layer utilities) cannot win
-   against it. Component-specific overrides below therefore use real selectors
-   instead of utility classes.
+   These rules are intentionally unlayered, so they win over both Sonido (which
+   lives in `@layer sonido.*`) and Tailwind utilities. The layer order is set at
+   the top of this file.
 --------------------------------------------------------------------------- */
 :root,
 :root[data-theme="dark"] {
@@ -281,6 +285,7 @@ input[type="range"].slider:focus-visible::-webkit-slider-thumb {
 /* Icon-only Button: desktop chrome is denser than the library default, and a
    toolbar icon should not lift off the bar on hover. */
 .sn-button.app-icon {
+  flex: none;
   width: 32px;
   height: 32px;
   min-height: 32px;
@@ -351,8 +356,19 @@ input[type="range"].slider:focus-visible::-webkit-slider-thumb {
 .sn-slider.app-slider .sn-slider__input {
   height: 14px;
 }
+/* Sonido 3.21 paints the elapsed part with a color in a non-final background
+   layer. That is invalid CSS, so the browser drops the whole declaration and the
+   rail disappears; the fill has to be an image. */
+.sn-slider.app-slider .sn-slider__input {
+  --app-rail: #fff;
+}
+.sn-slider.app-slider .sn-slider__input:is(:hover, :focus-visible):not(:disabled) {
+  --app-rail: var(--color-accent);
+}
 .sn-slider.app-slider .sn-slider__input::-webkit-slider-runnable-track {
   height: 4px;
+  background: linear-gradient(var(--app-rail), var(--app-rail)) 0 0 / var(--sn-pct, 0%) 100% no-repeat,
+    #3a3a46;
 }
 .sn-slider.app-slider .sn-slider__input::-webkit-slider-thumb {
   width: 12px;
@@ -363,7 +379,7 @@ input[type="range"].slider:focus-visible::-webkit-slider-thumb {
   opacity: 0;
   transition: opacity 120ms ease;
 }
-.sn-slider.app-slider .sn-slider__input:hover::-webkit-slider-thumb,
+.sn-slider.app-slider .sn-slider__input:hover:not(:disabled)::-webkit-slider-thumb,
 .sn-slider.app-slider .sn-slider__input:focus-visible::-webkit-slider-thumb {
   opacity: 1;
 }
@@ -421,18 +437,24 @@ input[type="range"].slider:focus-visible::-webkit-slider-thumb {
 }
 
 /* Sidebar navigation sits inside the app's own panel, without the library's
-   rail chrome (own width, border and blur). */
+   rail chrome (own width, margin, card border and shadow). */
 .sn-navrail.app-navrail {
   width: auto;
   gap: var(--sn-space-2);
-  padding: 0 0 8px;
-  border-right: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   background: none;
-  backdrop-filter: none;
+  box-shadow: none;
 }
 .sn-navrail.app-navrail .sn-navrail__brand {
   padding: 12px 12px 10px;
   font: 600 15px / 1.2 var(--font-sans);
+}
+.sn-navrail.app-navrail .sn-navrail__brand .sn-badge {
+  padding: 1px 8px;
+  font-size: 11px;
 }
 .sn-navrail.app-navrail .sn-navrail__link {
   min-height: 38px;
