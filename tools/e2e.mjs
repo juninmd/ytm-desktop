@@ -483,6 +483,10 @@ await page.getByRole("menuitem", { name: "Desligar o timer" }).click();
 // 7d. The shortcut sheet opens from the keyboard and closes with Escape.
 await page.keyboard.press("?");
 await page.getByRole("dialog", { name: "Atalhos de teclado" }).waitFor();
+check(
+  "every shortcut says in full what it does",
+  await page.evaluate(() => [...document.querySelectorAll("dialog dt")].every((label) => label.scrollWidth <= label.clientWidth)),
+);
 await shot("19-desktop-shortcuts");
 // Focus lands on the body after a click on plain text; Escape must still close it.
 await page.getByRole("heading", { name: "Atalhos de teclado" }).click();
