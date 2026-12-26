@@ -18,6 +18,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::process::{command, run_with_timeout};
+use crate::single_flight::SingleFlight;
 
 use serde::Serialize;
 
@@ -157,6 +158,21 @@ pub fn music_remote_stream(track_id: String) -> Result<StreamInfo, String> {
 }
 
 fn cached_or_resolve(track_id: &str) -> Result<StreamInfo, String> {
+    cached_or(track_id, resolve)
+}
+
+/// Resolving takes seconds. A click on the track being prefetched waits for that
+/// run and takes its url, instead of starting yt-dlp again from zero.
+fn cached_or(
+    track_id: &str,
+    resolve: impl FnOnce(&str) -> Result<StreamInfo, String>,
+) -> Result<StreamInfo, String> {
+    static RUNS: SingleFlight = SingleFlight::new();
+
+    if let Some(info) = cached(track_id) {
+        return Ok(info);
+    }
+    let _turn = RUNS.enter(track_id);
     if let Some(info) = cached(track_id) {
         return Ok(info);
     }
@@ -189,16 +205,7 @@ pub fn music_prefetch(app: tauri::AppHandle, track_id: String) -> bool {
         // player resolves the network stream then, paying one extraction.
         return true;
     }
-    if cached(&track_id).is_some() {
-        return true;
-    }
-    match resolve(&track_id) {
-        Ok(info) => {
-            remember(&info);
-            true
-        }
-        Err(_) => false,
-    }
+    cached_or_resolve(&track_id).is_ok()
 }
 
 /// Drops every cached stream (e.g. after a resolver change).
@@ -276,6 +283,17 @@ fn failure_line(stderr: &str) -> &str {
         .unwrap_or("erro desconhecido")
 }
 
+/// Only what the webview may load (`media-src` in `tauri.conf.json`). Anything
+/// else would fail in the player later, after being cached for hours.
+fn playable_url(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|url| {
+        url.scheme() == "https"
+            && url
+                .host_str()
+                .is_some_and(|host| host.ends_with(".googlevideo.com"))
+    })
+}
+
 fn resolve(track_id: &str) -> Result<StreamInfo, String> {
     if !valid_video_id(track_id) {
         return Err("Identificador de faixa inválido.".to_string());
@@ -318,7 +336,7 @@ fn resolve(track_id: &str) -> Result<StreamInfo, String> {
         .split_once('\t')
         .ok_or_else(|| "Resposta inesperada do yt-dlp.".to_string())?;
 
-    if !url.starts_with("http") {
+    if !playable_url(url) {
         return Err("yt-dlp devolveu uma URL inesperada.".to_string());
     }
 
@@ -334,6 +352,15 @@ fn resolve(track_id: &str) -> Result<StreamInfo, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The cache is process-wide and tests run in parallel: one of them clears it.
+    static CACHE_TESTS: Mutex<()> = Mutex::new(());
+
+    fn cache_to_myself() -> std::sync::MutexGuard<'static, ()> {
+        CACHE_TESTS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
 
     #[test]
     fn candidates_include_the_explicit_env_override() {
@@ -380,10 +407,60 @@ mod tests {
         assert_eq!(failure_line(""), "erro desconhecido");
     }
 
+    #[test]
+    fn asking_twice_at_once_resolves_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let _cache = cache_to_myself();
+        let runs = AtomicUsize::new(0);
+        let slow = |track_id: &str| {
+            runs.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(60));
+            Ok(StreamInfo {
+                url: "https://x.googlevideo.com/once".to_string(),
+                ext: "m4a".to_string(),
+                expires_in: URL_LIFETIME_SECONDS,
+                track_id: track_id.to_string(),
+                local: false,
+            })
+        };
+        std::thread::scope(|scope| {
+            let asked = [0, 1, 2].map(|_| scope.spawn(|| cached_or("single-flight-test", slow)));
+            for answer in asked {
+                assert!(answer.join().unwrap().unwrap().url.ends_with("/once"));
+            }
+        });
+        assert_eq!(runs.into_inner(), 1);
+    }
+
+    #[test]
+    fn a_failed_run_does_not_block_the_next_one() {
+        let failed = cached_or("failed-flight-test", |_| Err("sem rede".to_string()));
+        assert_eq!(failed.unwrap_err(), "sem rede");
+        let again = cached_or("failed-flight-test", |_| Err("ainda sem rede".to_string()));
+        assert_eq!(again.unwrap_err(), "ainda sem rede");
+    }
+
+    #[test]
+    fn only_urls_the_player_may_load_are_accepted() {
+        assert!(playable_url(
+            "https://rr3---sn-a5mekn.googlevideo.com/videoplayback?id=1"
+        ));
+        for bad in [
+            "http://rr3.googlevideo.com/videoplayback",
+            "https://googlevideo.com.example.org/a",
+            "https://examplegooglevideo.com/a",
+            "httpx://rr3.googlevideo.com/a",
+            "http",
+        ] {
+            assert!(!playable_url(bad), "should reject {bad:?}");
+        }
+    }
+
     // The cache is what makes a prefetched next track free; the pure part is
     // worth pinning down without a network call.
     #[test]
     fn a_resolved_stream_is_cached() {
+        let _cache = cache_to_myself();
         let key = "cache-key-unit-test";
         assert!(cached(key).is_none(), "cache starts empty for a fresh key");
         remember(&StreamInfo {

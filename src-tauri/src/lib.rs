@@ -4,6 +4,7 @@ mod downloads;
 mod innertube;
 mod lyrics;
 mod process;
+mod single_flight;
 mod stream;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
