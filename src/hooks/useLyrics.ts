@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import { createLyricsCache } from "../lib/lyricsCache";
 import { fetchLyrics, type Lyrics } from "../lib/music";
 import { usePlayer } from "./usePlayer";
 
 /** Shared by the side panel and the cinema view, so a track is fetched once. */
-const cache = new Map<string, Lyrics>();
-const CACHE_LIMIT = 100;
+const cache = createLyricsCache(fetchLyrics);
 
 /** Index of the line being sung at `position` (the last line at or before the playhead). */
 export function activeLineIndex(lyrics: Lyrics | null, position: number): number {
@@ -50,7 +50,7 @@ export function useLyrics() {
       setLoaded(null);
       return;
     }
-    const cached = cache.get(query.id);
+    const cached = cache.peek(query.id);
     if (cached) {
       setLoaded({ id: query.id, lyrics: cached });
       return;
@@ -58,12 +58,10 @@ export function useLyrics() {
 
     let cancelled = false;
     setFailed(null);
-    void fetchLyrics(query)
+    void cache
+      .load(query)
       .then((result) => {
-        if (cancelled) return;
-        if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
-        cache.set(query.id, result);
-        setLoaded({ id: query.id, lyrics: result });
+        if (!cancelled) setLoaded({ id: query.id, lyrics: result });
       })
       .catch((cause) => {
         if (cancelled) return;
