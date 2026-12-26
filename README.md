@@ -13,7 +13,7 @@ Tauri 2 + React 19: catálogo e áudio reais no app; no navegador, um catálogo 
 
 <br/>
 
-<img src=".github/assets/screenshots/home.png" alt="Tela principal em modo demonstração: barra lateral com a biblioteca, carrosséis de álbuns e playlists e barra de reprodução na base" width="860" />
+<img src="docs/screenshots/04-playing-queue.png" alt="Tela inicial em modo demonstração, com uma faixa tocando: biblioteca à esquerda, carrosséis no meio, fila à direita e barra de reprodução na base" width="860" />
 
 </div>
 
@@ -22,6 +22,8 @@ no dedo o modelo de interação do Spotify: shell denso de três painéis, playe
 biblioteca e letras. No app desktop, o catálogo e o áudio são reais (InnerTube + `yt-dlp`, ambos
 implementados em Rust); no navegador, a interface cai para um catálogo simulado embutido, para ser
 revisada offline e sem credenciais.
+
+> Projeto pessoal, sem vínculo com Google, YouTube ou Spotify.
 
 ## Índice
 
@@ -149,8 +151,9 @@ No navegador (`npm run dev`), `lib/music.ts` e `lib/auth.ts` trocam o IPC por ve
   `yt-dlp`. O `<audio>` do webview a consome com range requests; os eventos `timeupdate` / `ended`
   alimentam o mesmo reducer que o transporte simulado usa.
 - **Biblioteca pessoal**: além do cookie, exige um `SAPISIDHASH` por requisição. É o único ponto que
-  pede algo ao usuário: cole o header `Cookie` de uma aba autenticada de `music.youtube.com` na tela
-  **Biblioteca**. Ele é guardado só no cofre do SO, pelo Rust, e nunca entra no `localStorage`.
+  pede algo ao usuário, na tela **Biblioteca**: escolher o navegador onde a conta está aberta (o
+  `yt-dlp` lê o cookie dele) ou colar o header `Cookie` de uma aba autenticada de
+  `music.youtube.com`. Ele é guardado só no cofre do SO, pelo Rust, e nunca entra no `localStorage`.
 - **Autenticação**: detalhes em [docs/authentication.md](docs/authentication.md) (em inglês). O
   refresh token é escrito só pelo Rust, só no cofre do SO; nunca entra no webview. A construção do
   `SAPISIDHASH` está em `src-tauri/src/auth.rs`.
@@ -162,9 +165,11 @@ No navegador (`npm run dev`), `lib/music.ts` e `lib/auth.ts` trocam o IPC por ve
   WebView2).
 - [`yt-dlp`](https://github.com/yt-dlp/yt-dlp) no `PATH` para áudio real e downloads:
 
-  ```powershell
-  winget install yt-dlp.yt-dlp   # ou: pipx install yt-dlp
-  ```
+  | Sistema | Comando |
+  |---|---|
+  | Windows | `winget install yt-dlp.yt-dlp` |
+  | macOS | `brew install yt-dlp` |
+  | Linux | `pipx install yt-dlp` (o pacote da distribuição costuma estar velho demais para o YouTube) |
 
   O resolvedor procura `$YTM_YTDLP`, depois um binário `yt-dlp` ao lado do app, depois o `PATH`.
   Se não achar, o player mostra `simulado` na barra de reprodução e cai para o transporte simulado em
@@ -203,7 +208,7 @@ requisição ao InnerTube.
 npm run dev
 ```
 
-Sobe o Vite; a interface rotula o catálogo e o transporte como simulados. Saída não verificada.
+Abre em `http://localhost:1420/`. A interface rotula o catálogo e o transporte como simulados.
 
 **2. Rodar o app desktop real:**
 
@@ -226,11 +231,11 @@ Saída do passo `npm run build` (verificada), seguida do bundle do Tauri:
 
 ```text
 dist/index.html                   0.63 kB │ gzip:   0.38 kB
-dist/assets/index-C1ODnE2g.css  496.03 kB │ gzip:  79.12 kB
-dist/assets/dpi-CERwMuO1.js       2.31 kB │ gzip:   0.55 kB
-dist/assets/window-k1IKOWYn.js   13.48 kB │ gzip:   3.47 kB
-dist/assets/index-5gCQyFf9.js   406.04 kB │ gzip: 124.57 kB
-✓ built in 1.34s
+dist/assets/index-E_N6oP5q.css  522.40 kB │ gzip:  82.15 kB
+dist/assets/dpi-BrN5eLD8.js       2.31 kB │ gzip:   0.55 kB
+dist/assets/window-Ct9dK-3k.js   13.48 kB │ gzip:   3.47 kB
+dist/assets/index-Ch-vm0Aj.js   435.55 kB │ gzip: 133.46 kB
+✓ built in 1.03s
 ```
 
 **4. Testes unitários:**
@@ -240,8 +245,8 @@ npm test
 ```
 
 ```text
- Test Files  13 passed (13)
-      Tests  100 passed (100)
+ Test Files  18 passed (18)
+      Tests  155 passed (155)
 ```
 
 ## Atalhos de teclado
@@ -281,7 +286,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 # Voltados ao navegador: exigem build servido e o Chromium do Playwright.
 npx playwright install chromium
 npm run preview &   # porta 4173
-npm run screenshots # 01-08, preview simulado; falha em qualquer erro de console
+npm run screenshots # 01-08 e 23, preview simulado; falha em qualquer erro de console
 npm run e2e         # UI em modo desktop contra um backend Rust simulado
 ```
 
@@ -294,7 +299,7 @@ hermético:
 cd src-tauri && YTM_LIVE=1 cargo test --lib
 ```
 
-`tools/screenshots.mjs` gera `01` a `08` contra o build de produção e sai com erro em qualquer erro de
+`tools/screenshots.mjs` gera `01` a `08` e `23` contra o build de produção e sai com erro em qualquer erro de
 console. `tools/e2e.mjs` injeta um `__TAURI_INTERNALS__.invoke` falso antes de o app carregar, então
 `isDesktop()` é verdadeiro e a UI **exclusiva do desktop** roda contra um stub: afirma que o
 catálogo real renderiza, que o banner de `yt-dlp` ausente aparece, que a biblioteca conectada carrega,
@@ -389,7 +394,7 @@ sistema), **React 19** + **TypeScript 7** (strict, sem router nem biblioteca de 
 
 ## Screenshots
 
-Preview no navegador (catálogo simulado):
+Catálogo e faixas inventados, gerados por `npm run screenshots` e `npm run e2e`:
 
 | | |
 |---|---|
@@ -399,11 +404,9 @@ Preview no navegador (catálogo simulado):
 | ![Busca](docs/screenshots/07-search.png)<br/>**Busca** · resultados por aba | ![Menu de contexto](docs/screenshots/17-desktop-context-menu.png)<br/>**Menu de contexto** · fila, álbum, detalhes |
 | ![Timer de sono](docs/screenshots/18-desktop-sleep-timer.png)<br/>**Timer de sono** · contagem regressiva | ![Atalhos](docs/screenshots/19-desktop-shortcuts.png)<br/>**Atalhos** · lista completa no app |
 | ![Modo mini](docs/screenshots/20-desktop-mini-mode.png)<br/>**Modo mini** · faixa de 420×150 | ![Modo mini com fila](docs/screenshots/21-desktop-mini-queue.png)<br/>**Mini com fila** · lista "a seguir" |
-| ![Letra em cinema](docs/screenshots/22-desktop-lyrics-cinema.png)<br/>**Letra em cinema** · palco em tela cheia | |
+| ![Letra em cinema](docs/screenshots/22-desktop-lyrics-cinema.png)<br/>**Letra em cinema** · palco em tela cheia | ![Seu som](docs/screenshots/23-your-sound.png)<br/>**Seu som** · quanto você ouviu na semana e o que mais tocou |
 
-<sub>Capturas do preview no navegador, com catálogo simulado. A janela nativa abaixo é a exceção: é uma captura do binário Tauri em execução.</sub>
-
-A mesma interface dentro da janela Tauri real no Windows, não em uma aba de navegador:
+A janela Tauri de verdade no Windows, numa versão anterior da interface:
 
 ![Janela nativa](docs/screenshots/09-native-window.png)
 
@@ -456,7 +459,8 @@ O `Cargo.lock` atual resolve `glib` 0.22.11 (Tauri 2.13.1). O advisory antigo de
 
 - O preview do navegador usa catálogo e transporte simulados; nenhum dado real chega a ele.
 - Catálogo, busca e áudio dependem da API InnerTube do YouTube Music e do `yt-dlp`. Nenhuma das duas é uma API pública estável: mudanças do lado do YouTube podem quebrar a extração.
-- A biblioteca pessoal depende do header `Cookie` de uma aba autenticada, colado à mão. Ele deixa de funcionar quando a sessão do navegador expira.
+- A biblioteca pessoal depende do cookie da conta, importado do navegador ou colado à mão. Ele deixa de funcionar quando a sessão do navegador expira.
+- Importar do Chrome ou do Edge exige o navegador fechado e pode falhar nas versões recentes, que protegem os cookies (App-Bound Encryption). O Firefox costuma funcionar direto.
 - Sem `yt-dlp` no `PATH`, o player cai para o transporte simulado e rotula isso na barra de reprodução.
 - Letras: ao abrir o painel, artista, título e álbum são enviados ao LRCLIB. Com o painel fechado, nada é enviado.
 - Os testes Rust que tocam serviços reais são opt-in (`YTM_LIVE=1`) e não rodam no CI.
