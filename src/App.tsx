@@ -21,7 +21,7 @@ import { TopBar } from "./components/TopBar";
 import { Logo } from "./components/ui/Logo";
 import { CatalogProvider, useCatalog } from "./hooks/useCatalog";
 import { useAuth } from "./hooks/useAuth";
-import { useListeningRecorder } from "./hooks/useListening";
+import { ListeningRecorder } from "./hooks/useListening";
 import { PlayerProvider, usePlayer } from "./hooks/usePlayer";
 import { useMiniMode } from "./hooks/useMiniMode";
 import { NavigationProvider } from "./hooks/useNavigation";
@@ -133,8 +133,6 @@ function Workspace({
     syncLiked(likedTrackIds);
   }, [likedTrackIds, syncLiked]);
 
-  useListeningRecorder();
-
   // When the queue runs out with autoplay on, continue with the track's radio —
   // the behaviour people expect from YouTube Music.
   useEffect(() => {
@@ -186,6 +184,7 @@ function Workspace({
   if (miniMode.mini) {
     return (
       <>
+        <ListeningRecorder />
         <MiniPlayer
           pinned={miniMode.pinned}
           onTogglePin={miniMode.togglePin}
@@ -208,6 +207,7 @@ function Workspace({
 
   return (
     <NavigationProvider value={navigation}>
+      <ListeningRecorder />
       <div className="flex h-full flex-col">
         <div className="flex min-h-0 flex-1 gap-2 p-2">
           <Sidebar view={view} onNavigate={navigate} session={session} onSignOut={onSignOut} />

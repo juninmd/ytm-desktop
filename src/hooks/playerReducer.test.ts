@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createInitialState, currentTrack, reducer, type Preferences } from "./playerReducer";
+import { createInitialState, currentTrack, reducer, steadyState, type Preferences } from "./playerReducer";
 import type { PlayerState, Track } from "../types";
 
 const track = (id: string, duration = 100): Track => ({
@@ -298,5 +298,27 @@ describe("playback reducer", () => {
     );
     expect(state.queue).toEqual([]);
     expect(state.position).toBe(0);
+  });
+});
+
+describe("steadyState", () => {
+  it("is the same object while only the playhead moves", () => {
+    const state = playing();
+    const steady = steadyState(state, null);
+    const ticked = reducer(state, { type: "tick", delta: 0.25 });
+    const synced = reducer(ticked, { type: "sync", position: 12 });
+    expect(synced.position).toBe(12);
+    expect(steadyState(ticked, steady)).toBe(steady);
+    expect(steadyState(synced, steady)).toBe(steady);
+    expect("position" in steady).toBe(false);
+  });
+
+  it("changes with anything else", () => {
+    const state = playing();
+    const steady = steadyState(state, null);
+    const paused = steadyState(reducer(state, { type: "pause" }), steady);
+    expect(paused).not.toBe(steady);
+    expect(paused.isPlaying).toBe(false);
+    expect(steadyState(reducer(state, { type: "like", id: "a" }), steady).liked).toEqual(["a"]);
   });
 });

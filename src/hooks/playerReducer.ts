@@ -99,6 +99,21 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
+/** The player without its playhead: everything that stays the same while a track plays. */
+export type SteadyState = Omit<PlayerState, "position">;
+
+/**
+ * Drops the playhead from the state, handing back `previous` while nothing else
+ * changed. The playhead moves about four times a second; its identity must not
+ * drag along everything that only cares about the queue or the transport.
+ */
+export function steadyState(state: PlayerState, previous: SteadyState | null): SteadyState {
+  const { position: _position, ...steady } = state;
+  if (!previous) return steady;
+  const keys = Object.keys(steady) as (keyof SteadyState)[];
+  return keys.every((key) => Object.is(steady[key], previous[key])) ? previous : steady;
+}
+
 export function createInitialState(preferences: Preferences = DEFAULT_PREFERENCES): PlayerState {
   const base = {
     volume: preferences.volume,
