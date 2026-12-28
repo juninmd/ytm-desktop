@@ -133,8 +133,8 @@ const pt = {
   "collection.unlike": "Remover das curtidas",
   "collection.download": "Baixar coleção",
   "collection.downloading": "Baixando coleção",
-  "collection.downloadFailed": "{count} faixas não puderam ser baixadas.",
-  "collection.downloadFailedOne": "{count} faixa não pôde ser baixada.",
+  "collection.downloadFailed": "{count} faixas não puderam ser baixadas: {titles}.",
+  "collection.downloadFailedMore": "{count} faixas não puderam ser baixadas: {titles} e mais {rest}.",
 
   "format.album": "Álbum",
   "format.ep": "EP",
@@ -491,8 +491,8 @@ const en: Record<MessageKey, string> = {
   "collection.unlike": "Remove from liked",
   "collection.download": "Download collection",
   "collection.downloading": "Downloading collection",
-  "collection.downloadFailed": "{count} tracks could not be downloaded.",
-  "collection.downloadFailedOne": "{count} track could not be downloaded.",
+  "collection.downloadFailed": "{count} tracks could not be downloaded: {titles}.",
+  "collection.downloadFailedMore": "{count} tracks could not be downloaded: {titles} and {rest} more.",
 
   "format.album": "Album",
   "format.ep": "EP",

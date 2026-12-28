@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createDownloadRuns } from "../lib/downloadRuns";
 import {
   browseCollection,
   clearLibraryCookies,
@@ -104,7 +105,10 @@ export type CatalogApi = {
   /** Downloads a track (or returns the existing file) and refreshes the list. */
   download: (track: DownloadRequest) => Promise<DownloadEntry | null>;
   /** Downloads many tracks, refreshing the list once. Resolves the failures. */
-  downloadMany: (tracks: DownloadRequest[]) => Promise<number>;
+  /** Being saved right now, from any screen. */
+  isDownloading: (id: string) => boolean;
+  /** Resolves with the tracks that could not be downloaded. */
+  downloadMany: (tracks: DownloadRequest[]) => Promise<DownloadRequest[]>;
   removeDownload: (id: string) => Promise<void>;
 };
 
@@ -118,6 +122,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [browsers, setBrowsers] = useState<string[]>([]);
   const [downloads, setDownloads] = useState<DownloadEntry[]>([]);
+  const [downloading, setDownloading] = useState<ReadonlySet<string>>(() => new Set());
   const [sections, setSections] = useState<Record<string, Shelf[]>>({});
   const [continuations, setContinuations] = useState<Record<string, string>>({});
 
@@ -325,29 +330,14 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     void loadDownloads();
   }, [loadDownloads]);
 
-  const download = useCallback(
-    async (track: DownloadRequest) => {
-      const entry = await downloadTrackIpc(track);
-      await loadDownloads();
-      return entry;
-    },
-    [loadDownloads],
-  );
-
-  /** Downloads sequentially, reloading the list once at the end. */
-  const downloadMany = useCallback(
-    async (tracks: DownloadRequest[]) => {
-      let failed = 0;
-      for (const track of tracks) {
-        try {
-          await downloadTrackIpc(track);
-        } catch {
-          failed += 1;
-        }
-      }
-      await loadDownloads();
-      return failed;
-    },
+  // The list reloads before a track stops being busy, so it goes straight to "downloaded".
+  const { run: download, runMany: downloadMany } = useMemo(
+    () =>
+      createDownloadRuns(async (track) => {
+        const entry = await downloadTrackIpc(track);
+        await loadDownloads();
+        return entry;
+      }, setDownloading),
     [loadDownloads],
   );
 
@@ -417,6 +407,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       isDownloaded: (id) => downloadedIds.has(id),
       download,
       downloadMany,
+      isDownloading: (id) => downloading.has(id),
       removeDownload,
     };
   }, [
@@ -429,6 +420,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     sections,
     continuations,
     downloads,
+    downloading,
     ensureCollection,
     loadMore,
     search,

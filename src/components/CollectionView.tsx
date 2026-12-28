@@ -10,6 +10,7 @@ import { usePlayCollection } from "../hooks/usePlayCollection";
 import { usePlayer } from "../hooks/usePlayer";
 import { heroStyle } from "../lib/cover";
 import { cn } from "../lib/cn";
+import { nameFew } from "../lib/downloadRuns";
 import { formatRuntime } from "../lib/format";
 import { useI18n, type MessageKey } from "../lib/i18n";
 import type { Collection } from "../types";
@@ -189,7 +190,11 @@ export function CollectionView({
               })),
             )
               .then((failed) => {
-                if (failed > 0) notify(t(failed === 1 ? "collection.downloadFailedOne" : "collection.downloadFailed", { count: failed }));
+                if (failed.length === 0) return;
+                const { shown, rest } = nameFew(failed.map((track) => track.title));
+                const key =
+                  failed.length === 1 ? "track.downloadFailed" : rest === 0 ? "collection.downloadFailed" : "collection.downloadFailedMore";
+                notify(t(key, { title: shown, count: failed.length, titles: shown, rest }));
               })
               .finally(() => setSaving(false));
           }}
