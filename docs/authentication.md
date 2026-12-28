@@ -107,6 +107,27 @@ What this does *not* protect against: anyone who can run code as your user can r
 and a distributed build embeds the client secret in the binary — inherent to this Google flow, not a
 choice this prototype made. Treat the client secret as public and never reuse it for anything else.
 
+## Browser cookie import
+
+The personal library needs the browser's `Cookie` header, because the token above does not open it. There are
+two ways to give it: paste the header, or let the app read it from a browser
+(`src-tauri/src/browser_cookies.rs`), which runs
+`yt-dlp --cookies-from-browser <browser> --cookies <file>`.
+
+What happens to the cookies on the import path:
+
+- yt-dlp reads the browser's **whole** cookie store and writes it, in plain text, to a file inside a new
+  directory with a random name, readable only by your user on macOS and Linux.
+- The directory is deleted as soon as the file is read, whether the import works or not. If the app is killed in
+  between, it stays in the system's temp folder (`ytm-browser-cookies-*`).
+- Only the YouTube and Google cookies are kept, in the same OS vault as the token. The webview gets their
+  names, never their values.
+- The header is a signed-in Google session: whoever has it can act as you until it expires. Signing out of the app
+  deletes the app's copy; it does not end the browser's session.
+
+Chrome and Edge lock the cookie store while open, and recent versions encrypt it for the browser alone (App-Bound
+Encryption), so the import may fail there even with the browser closed. Firefox usually works.
+
 ## Configuration
 
 1. Google Cloud Console → **APIs & Services** → enable **YouTube Data API v3**.
@@ -118,6 +139,15 @@ $env:YTM_GOOGLE_CLIENT_ID     = "000000000000-xxxx.apps.googleusercontent.com"
 $env:YTM_GOOGLE_CLIENT_SECRET = "GOCSPX-xxxx"
 npm run tauri dev
 ```
+
+Those values last for that terminal only. An installed app is opened from the menu, so they must be set for the
+whole session:
+
+| System | How | Takes effect |
+|---|---|---|
+| Windows | `setx YTM_GOOGLE_CLIENT_ID "…"` and `setx YTM_GOOGLE_CLIENT_SECRET "…"` | the next time the app opens |
+| macOS | `launchctl setenv YTM_GOOGLE_CLIENT_ID "…"` (same for the secret) | the next time the app opens, until you log out |
+| Linux (systemd) | one `NAME=value` per line in `~/.config/environment.d/ytm.conf` | the next login |
 
 Sign out is `auth_sign_out`, which revokes the grant on Google's side
 (`POST https://oauth2.googleapis.com/revoke`, 5 s timeout) and then deletes the

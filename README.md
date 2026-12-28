@@ -194,6 +194,9 @@ commitadas):
 | `YTM_YTDLP` | Caminho opcional para o binário `yt-dlp` |
 | `YTM_LIVE` | `1` liga os testes Rust que acessam os serviços reais (opt-in) |
 
+No terminal, elas valem só para aquela janela. Para o app instalado, veja como deixá-las fixas no Windows, no
+macOS e no Linux em [`docs/authentication.md`](docs/authentication.md#configuration).
+
 Sem as duas primeiras, a tela de login informa exatamente o que falta, em vez de falhar em silêncio.
 
 A **região do catálogo** (rodapé da barra lateral) define as faixas disponíveis, as paradas e o que o
