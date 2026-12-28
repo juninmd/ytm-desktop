@@ -110,22 +110,22 @@ async fn lrclib(query: &LyricsQuery) -> Option<LrclibTrack> {
         url_encode(&query.album),
         url_encode(&duration),
     );
-    let exact = fetch::<LrclibTrack>(&exact_url)
-        .await
-        .filter(|track| track.synced.is_some() || track.plain.is_some());
-
-    if exact.as_ref().is_some_and(|track| track.synced.is_some()) {
-        return exact;
-    }
-
     let search_url = format!(
         "{LRCLIB_SEARCH}?track_name={}&artist_name={}",
         url_encode(&query.title),
         url_encode(&query.artist),
     );
-    let mut results = fetch::<Vec<LrclibTrack>>(&search_url)
-        .await
-        .unwrap_or_default();
+    let (exact, results) = exact_or_search(
+        fetch::<LrclibTrack>(exact_url),
+        fetch::<Vec<LrclibTrack>>(search_url),
+        |track| track.synced.is_some(),
+    )
+    .await;
+    let exact = exact.filter(|track| track.synced.is_some() || track.plain.is_some());
+    let Some(results) = results else {
+        return exact;
+    };
+    let mut results = results.unwrap_or_default();
     results.sort_by(|a, b| {
         rank(a, query)
             .partial_cmp(&rank(b, query))
@@ -142,9 +142,26 @@ async fn lrclib(query: &LyricsQuery) -> Option<LrclibTrack> {
     }
 }
 
+/// Asks both at once, so a slow exact answer that turns out not to be enough does
+/// not add up with the search. An exact answer that is `enough` cancels the search
+/// (the second value is then `None`).
+async fn exact_or_search<E, S: Send + 'static>(
+    exact: impl Future<Output = Option<E>>,
+    search: impl Future<Output = Option<S>> + Send + 'static,
+    enough: impl FnOnce(&E) -> bool,
+) -> (Option<E>, Option<Option<S>>) {
+    let search = tauri::async_runtime::spawn(search);
+    let exact = exact.await;
+    if exact.as_ref().is_some_and(enough) {
+        search.abort();
+        return (exact, None);
+    }
+    (exact, Some(search.await.ok().flatten()))
+}
+
 /// GETs a URL and deserialises a success body. Network/status/parse failures all
 /// become `None` so callers can fall through to the next source.
-async fn fetch<T: serde::de::DeserializeOwned>(url: &str) -> Option<T> {
+async fn fetch<T: serde::de::DeserializeOwned>(url: String) -> Option<T> {
     let response = crate::auth::http()
         .get(url)
         .timeout(std::time::Duration::from_secs(8))
@@ -180,6 +197,15 @@ fn rank(track: &LrclibTrack, query: &LyricsQuery) -> (u8, f64) {
         0.0
     };
     (unsynced, delta)
+}
+
+/// Lyrics come from a public database anyone can write to. A real song is far
+/// below both limits; past them the panel would only get slower.
+const MAX_LINES: usize = 2000;
+const MAX_LINE_CHARS: usize = 500;
+
+fn clipped(line: &str) -> String {
+    line.chars().take(MAX_LINE_CHARS).collect()
 }
 
 /// Parses an LRC document into timed lines. Pure, so it is unit-tested.
@@ -235,12 +261,13 @@ fn parse_lrc(text: &str) -> Vec<LyricLine> {
         for time in times {
             lines.push(LyricLine {
                 time: (time + shift).max(0.0),
-                text: line.to_string(),
+                text: clipped(line),
             });
         }
     }
 
     lines.sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap_or(Ordering::Equal));
+    lines.truncate(MAX_LINES);
     lines
 }
 
@@ -250,12 +277,14 @@ fn parse_timestamp(tag: &str) -> Option<f64> {
     if parts.len() < 2 || parts.len() > 3 {
         return None;
     }
-    let seconds: f64 = parts[parts.len() - 1].parse().ok()?;
-    let minutes: f64 = parts[parts.len() - 2].parse().ok()?;
-    let mut total = minutes * 60.0 + seconds;
-    if parts.len() == 3 {
-        let hours: f64 = parts[0].parse().ok()?;
-        total += hours * 3600.0;
+    let mut total = 0.0;
+    for part in parts {
+        let value: f64 = part.parse().ok()?;
+        // `f64` also reads "nan", "inf" and "-5", which are not times.
+        if !value.is_finite() || value.is_sign_negative() {
+            return None;
+        }
+        total = total * 60.0 + value;
     }
     Some(total)
 }
@@ -263,9 +292,10 @@ fn parse_timestamp(tag: &str) -> Option<f64> {
 /// Plain text → untimed lines, keeping blank lines as stanza separators.
 fn plain_lines(text: &str) -> Vec<LyricLine> {
     text.lines()
+        .take(MAX_LINES)
         .map(|line| LyricLine {
             time: 0.0,
-            text: line.trim_end().to_string(),
+            text: clipped(line.trim_end()),
         })
         .collect()
 }
@@ -342,6 +372,58 @@ mod tests {
             duration: Some(215.0),
         };
         assert!(rank(&close_synced, &query) < rank(&far_synced, &query));
+    }
+
+    #[test]
+    fn a_time_that_is_not_a_time_is_dropped() {
+        let lines = parse_lrc("[nan:00]x\n[inf:00]y\n[00:-5]z\n[00:01.00]ok");
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, "ok");
+    }
+
+    #[test]
+    fn oversized_lyrics_are_cut() {
+        let synced: String = (0..5000)
+            .map(|second| format!("[00:{second}.00]line {second}\n"))
+            .collect();
+        let lines = parse_lrc(&synced);
+        assert_eq!(lines.len(), MAX_LINES);
+        assert_eq!(lines[0].text, "line 0", "the start of the song is kept");
+
+        assert_eq!(plain_lines(&"line\n".repeat(5000)).len(), MAX_LINES);
+        // Counted in characters: a cut in the middle of "ã" would not be text.
+        let long = parse_lrc(&format!("[00:01.00]{}", "ã".repeat(900)));
+        assert_eq!(long[0].text.chars().count(), MAX_LINE_CHARS);
+    }
+
+    #[test]
+    fn exact_and_search_run_at_the_same_time() {
+        use std::time::{Duration, Instant};
+        let after = |ms: u64, value: Option<&'static str>| async move {
+            let wait = move || std::thread::sleep(Duration::from_millis(ms));
+            tauri::async_runtime::spawn_blocking(wait).await.unwrap();
+            value
+        };
+        tauri::async_runtime::block_on(async {
+            let start = Instant::now();
+            let both = exact_or_search(after(300, Some("plain")), after(300, Some("list")), |_| {
+                false
+            });
+            assert_eq!(both.await, (Some("plain"), Some(Some("list"))));
+            assert!(
+                start.elapsed() < Duration::from_millis(500),
+                "one after the other"
+            );
+
+            // A good exact answer does not wait for the search.
+            let start = Instant::now();
+            let exact =
+                exact_or_search(after(10, Some("synced")), after(2000, Some("list")), |_| {
+                    true
+                });
+            assert_eq!(exact.await, (Some("synced"), None));
+            assert!(start.elapsed() < Duration::from_millis(500));
+        });
     }
 
     /// Opt-in live check (`YTM_LIVE=1`): LRCLIB is keyless, so the whole
