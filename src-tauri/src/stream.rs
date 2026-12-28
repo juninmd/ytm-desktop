@@ -14,8 +14,8 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use crate::process::{command, run_with_timeout};
 use crate::single_flight::SingleFlight;
@@ -67,7 +67,15 @@ fn candidates() -> Vec<PathBuf> {
     paths
 }
 
+/// How long a "not on PATH" answer is trusted. Looking there starts two processes,
+/// and without yt-dlp every play, prefetch and download asked for it again.
+const MISS_LIFETIME: Duration = Duration::from_secs(60);
+
 fn find_ytdlp() -> Option<PathBuf> {
+    find_ytdlp_trusting(MISS_LIFETIME)
+}
+
+fn find_ytdlp_trusting(miss_lifetime: Duration) -> Option<PathBuf> {
     // Once located, the answer does not change for the life of the process, so
     // the `--version` probe (a process spawn) runs at most once.
     if let Some(resolved) = RESOLVED.get() {
@@ -81,19 +89,37 @@ fn find_ytdlp() -> Option<PathBuf> {
         }
     }
 
-    // PATH: let the OS resolve the bare name.
-    for name in ["yt-dlp", "yt-dlp.exe"] {
-        if run_with_timeout(command(name).arg("--version"), Duration::from_secs(5))
-            .map(|output| output.status.success())
-            .unwrap_or(false)
-        {
-            let path = PathBuf::from(name);
-            let _ = RESOLVED.set(path.clone());
-            return Some(path);
-        }
-    }
+    static LAST_MISS: Mutex<Option<Instant>> = Mutex::new(None);
+    let path = unless_missed(&LAST_MISS, miss_lifetime, on_path)?;
+    let _ = RESOLVED.set(path.clone());
+    Some(path)
+}
 
-    None
+/// PATH: let the OS resolve the bare name.
+fn on_path() -> Option<PathBuf> {
+    ["yt-dlp", "yt-dlp.exe"]
+        .into_iter()
+        .find(|name| {
+            run_with_timeout(command(name).arg("--version"), Duration::from_secs(5))
+                .is_ok_and(|output| output.status.success())
+        })
+        .map(PathBuf::from)
+}
+
+/// Runs `look`, unless it found nothing less than `lifetime` ago. The lock is held
+/// meanwhile, so callers that arrive together share one look.
+fn unless_missed(
+    last_miss: &Mutex<Option<Instant>>,
+    lifetime: Duration,
+    look: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    let mut last_miss = last_miss.lock().unwrap_or_else(PoisonError::into_inner);
+    if last_miss.is_some_and(|at| at.elapsed() < lifetime) {
+        return None;
+    }
+    let found = look();
+    *last_miss = found.is_none().then(Instant::now);
+    found
 }
 
 /// Remembers the located binary, so the probe runs once.
@@ -115,10 +141,11 @@ pub(crate) fn yt_dlp() -> Option<PathBuf> {
 }
 
 /// Whether a resolver binary is available. `async` so the `--version` probe
-/// that locates it never runs on the UI thread.
+/// that locates it never runs on the UI thread. Always looks again: the user may
+/// have just installed it.
 #[tauri::command(async)]
 pub fn music_resolver_status() -> ResolverStatus {
-    match find_ytdlp() {
+    match find_ytdlp_trusting(Duration::ZERO) {
         Some(binary) => ResolverStatus {
             available: true,
             binary: Some(binary.to_string_lossy().into_owned()),
@@ -352,6 +379,31 @@ fn resolve(track_id: &str) -> Result<StreamInfo, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_binary_is_not_looked_for_again_right_away() {
+        let last_miss = Mutex::new(None);
+        let looks = std::cell::Cell::new(0);
+        let look = |found: Option<&str>| {
+            looks.set(looks.get() + 1);
+            found.map(PathBuf::from)
+        };
+
+        assert_eq!(
+            unless_missed(&last_miss, MISS_LIFETIME, || look(None)),
+            None
+        );
+        assert_eq!(
+            unless_missed(&last_miss, MISS_LIFETIME, || look(None)),
+            None
+        );
+        assert_eq!(looks.get(), 1);
+
+        // Checking the status looks again, and what it finds is remembered.
+        let found = unless_missed(&last_miss, Duration::ZERO, || look(Some("yt-dlp")));
+        assert_eq!(found, Some(PathBuf::from("yt-dlp")));
+        assert_eq!(*last_miss.lock().unwrap(), None);
+    }
 
     /// The cache is process-wide and tests run in parallel: one of them clears it.
     static CACHE_TESTS: Mutex<()> = Mutex::new(());
