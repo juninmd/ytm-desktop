@@ -358,6 +358,7 @@ src/
   lib/viewHistory.ts       pilha de páginas visitadas (testado)
   lib/shortcuts.ts         tabela tecla -> comando; também alimenta a ajuda no app
   lib/playbackError.ts     erro do yt-dlp -> motivo legível (testado)
+  lib/downloadRuns.ts      downloads em andamento, um por faixa em qualquer tela (testado)
   lib/crossfade.ts         curvas de sobreposição e regra de início (testado)
   lib/listening.ts         do ponteiro de reprodução a tempo ouvido, e os totais (testado)
   lib/listeningStore.ts    histórico salvo no localStorage (testado)

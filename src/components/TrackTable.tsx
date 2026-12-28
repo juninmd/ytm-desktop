@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Check, CircleArrowDown, Clock, Disc3, Download, Ellipsis, Heart, Info, ListEnd, ListStart, Play, UserRound } from "lucide-react";
 import { Spinner } from "@juninmd/sonido";
 import { Cover } from "./Cover";
@@ -37,25 +36,21 @@ export function TrackTable({
   emptyLabel,
 }: Props) {
   const { play, current, isLiked, toggleLike, state, notify, enqueue } = usePlayer();
-  const { download, isDownloaded } = useCatalog();
+  const { download, isDownloaded, isDownloading } = useCatalog();
   const { t } = useI18n();
-  const [busy, setBusy] = useState<string[]>([]);
   const menu = useMenu();
   const navigation = useNavigation();
   const row = showAlbum ? ROW["with-album"] : ROW["no-album"];
 
   const save = (track: Track) => {
-    if (busy.includes(track.id)) return; // a double click must not spawn twice
-    setBusy((current) => [...current, track.id]);
+    if (isDownloading(track.id)) return; // a double click must not report twice
     void download({
       id: track.id,
       title: track.title,
       artist: track.artist,
       album: track.album,
       duration: track.duration,
-    })
-      .catch(() => notify(t("track.downloadFailed", { title: track.title })))
-      .finally(() => setBusy((current) => current.filter((id) => id !== track.id)));
+    }).catch(() => notify(t("track.downloadFailed", { title: track.title })));
   };
 
   const openMenu = (track: Track, index: number, anchor: MenuAnchor, owner = false) => {
@@ -90,7 +85,7 @@ export function TrackTable({
           id: "download",
           label: t("menu.download"),
           icon: <Download className="size-4" />,
-          disabled: isDownloaded(track.id) || busy.includes(track.id),
+          disabled: isDownloaded(track.id) || isDownloading(track.id),
           onSelect: () => save(track),
         },
       ],
@@ -128,6 +123,7 @@ export function TrackTable({
           const playing = current?.id === track.id;
           const liked = isLiked(track.id);
           const saved = isDownloaded(track.id);
+          const saving = isDownloading(track.id);
           return (
             <div
               key={`${track.id}-${index}`}
@@ -214,10 +210,10 @@ export function TrackTable({
                       : t("track.download", { title: track.title })
                   }
                   onClick={() => save(track)}
-                  disabled={saved || busy.includes(track.id)}
-                  className={cn("opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100", saved && "opacity-100")}
+                  disabled={saved || saving}
+                  className={cn("opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100", (saved || saving) && "opacity-100")}
                 >
-                  {busy.includes(track.id) ? (
+                  {saving ? (
                     <Spinner size={16} />
                   ) : saved ? (
                     <Check className="size-4 text-accent" />
